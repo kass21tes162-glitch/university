@@ -5,6 +5,7 @@ import com.bahrdar_university.incident_reporting_system.business.enums.IncidentS
 import com.bahrdar_university.incident_reporting_system.business.enums.Priority;
 import com.bahrdar_university.incident_reporting_system.business.enums.Role;
 import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -89,7 +90,8 @@ public final class IncidentSpecs {
             Expression<String> categoryName = root.get("category").<String>get("name");
             any.add(cb.like(cb.lower(categoryName), like, '\\'));
             if (includeReporterName) {
-                any.add(cb.like(cb.lower(root.get("reporter").<String>get("fullName")), like, '\\'));
+                var reporterJoin = root.join("reporter", JoinType.LEFT);
+                any.add(cb.like(cb.lower(reporterJoin.<String>get("fullName")), like, '\\'));
             }
             if (idMatch != null) {
                 any.add(cb.equal(root.get("id"), idMatch));

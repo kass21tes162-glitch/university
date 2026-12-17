@@ -46,14 +46,14 @@ public class ResponderOpsController {
 
     @PostMapping("/api/devices/{deviceId}/heartbeat")
     @PreAuthorize("hasAnyRole('OFFICER','ADMIN')")
-    public DeviceDto heartbeat(@AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID deviceId) {
+    public DeviceDto heartbeat(@AuthenticationPrincipal UserPrincipal principal, @PathVariable("deviceId") UUID deviceId) {
         return deviceService.heartbeat(principal, deviceId);
     }
 
     @DeleteMapping("/api/devices/{deviceId}")
     @PreAuthorize("hasAnyRole('OFFICER','ADMIN')")
     public ResponseEntity<Void> deactivateDevice(@AuthenticationPrincipal UserPrincipal principal,
-                                                 @PathVariable UUID deviceId) {
+                                                 @PathVariable("deviceId") UUID deviceId) {
         deviceService.deactivate(principal, deviceId);
         return ResponseEntity.noContent().build();
     }
@@ -82,7 +82,7 @@ public class ResponderOpsController {
     @PatchMapping("/api/shifts/{shiftId}/status")
     @PreAuthorize("hasAnyRole('OFFICER','ADMIN')")
     public ShiftDto updateShiftStatus(@AuthenticationPrincipal UserPrincipal principal,
-                                      @PathVariable UUID shiftId,
+                                      @PathVariable("shiftId") UUID shiftId,
                                       @Valid @RequestBody ShiftStatusRequest request) {
         return shiftService.updateStatus(principal, shiftId, request);
     }
@@ -110,7 +110,7 @@ public class ResponderOpsController {
     @PutMapping("/api/admin/announcements/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public AnnouncementDto updateAnnouncement(@AuthenticationPrincipal UserPrincipal principal,
-                                              @PathVariable UUID id,
+                                              @PathVariable("id") UUID id,
                                               @Valid @RequestBody AnnouncementRequest request) {
         return announcementService.update(principal, id, request);
     }
@@ -118,7 +118,7 @@ public class ResponderOpsController {
     @DeleteMapping("/api/admin/announcements/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> deleteAnnouncement(@AuthenticationPrincipal UserPrincipal principal,
-                                                   @PathVariable UUID id) {
+                                                   @PathVariable("id") UUID id) {
         announcementService.delete(principal, id);
         return ResponseEntity.noContent().build();
     }
@@ -141,7 +141,7 @@ public class ResponderOpsController {
     @PutMapping("/api/admin/sla-policies/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public SlaPolicyDto updateSlaPolicy(@AuthenticationPrincipal UserPrincipal principal,
-                                        @PathVariable UUID id,
+                                        @PathVariable("id") UUID id,
                                         @Valid @RequestBody SlaPolicyRequest request) {
         return slaService.update(principal, id, request);
     }
@@ -149,7 +149,7 @@ public class ResponderOpsController {
     @DeleteMapping("/api/admin/sla-policies/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> deleteSlaPolicy(@AuthenticationPrincipal UserPrincipal principal,
-                                                @PathVariable UUID id) {
+                                                @PathVariable("id") UUID id) {
         slaService.delete(principal, id);
         return ResponseEntity.noContent().build();
     }
@@ -163,7 +163,7 @@ public class ResponderOpsController {
     @GetMapping("/api/incidents/{incidentId}/sla")
     @PreAuthorize("hasAnyRole('OFFICER','ADMIN')")
     public IncidentSlaStatusDto incidentSla(@AuthenticationPrincipal UserPrincipal principal,
-                                            @PathVariable UUID incidentId) {
+                                            @PathVariable("incidentId") UUID incidentId) {
         return slaService.evaluateIncident(principal, incidentId);
     }
 }

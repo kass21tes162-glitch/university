@@ -4,14 +4,13 @@ import com.bahrdar_university.incident_reporting_system.business.entity.Incident
 import com.bahrdar_university.incident_reporting_system.business.entity.User;
 import com.bahrdar_university.incident_reporting_system.business.enums.Role;
 import com.bahrdar_university.incident_reporting_system.business.exception.ApiException;
+import lombok.NoArgsConstructor;
 
+@NoArgsConstructor
 /**
  * Centralized role-based and object-level authorization checks for application services.
  */
 public final class AccessPolicy {
-
-    private AccessPolicy() {
-    }
 
     public static boolean isAdmin(User user) {
         return user.getRole() == Role.ADMIN;
@@ -46,7 +45,9 @@ public final class AccessPolicy {
     public static boolean canViewIncident(User viewer, Incident incident) {
         return switch (viewer.getRole()) {
             case ADMIN -> true;
-            case USER -> incident.getReporter().getId().equals(viewer.getId());
+            case USER -> !incident.isAnonymous()
+                    && incident.getReporter() != null
+                    && incident.getReporter().getId().equals(viewer.getId());
             case OFFICER -> isAssignedOfficer(viewer, incident);
         };
     }

@@ -8,8 +8,10 @@ import com.bahrdar_university.incident_reporting_system.business.service.impl.No
 import com.bahrdar_university.incident_reporting_system.business.service.interfaces.IEmailNotificationService;
 import com.bahrdar_university.incident_reporting_system.business.service.interfaces.INotificationService;
 import com.bahrdar_university.incident_reporting_system.business.service.interfaces.ISmsNotificationService;
+import com.bahrdar_university.incident_reporting_system.business.service.interfaces.ISmsNotificationService.SmsDeliveryResult;
 import com.bahrdar_university.incident_reporting_system.security.UserPrincipal;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -26,9 +28,10 @@ public class NotificationController {
     private final IEmailNotificationService emailService;
     private final ISmsNotificationService smsService;
     private final NotificationDeliveryTracker deliveryTracker;
+    private final String defaultSmsRecipient;
 
     public NotificationController(INotificationService service) {
-        this(service, null, null, null);
+        this(service, null, null, null, "");
     }
 
     @Autowired
@@ -36,17 +39,19 @@ public class NotificationController {
             INotificationService service,
             @Autowired(required = false) IEmailNotificationService emailService,
             @Autowired(required = false) ISmsNotificationService smsService,
-            @Autowired(required = false) NotificationDeliveryTracker deliveryTracker) {
+            @Autowired(required = false) NotificationDeliveryTracker deliveryTracker,
+            @Value("${ucsirs.sms.alert-recipients:}") String alertRecipients) {
         this.service = service;
         this.emailService = emailService;
         this.smsService = smsService;
         this.deliveryTracker = deliveryTracker;
+        this.defaultSmsRecipient = firstRecipient(alertRecipients);
     }
     @GetMapping("/api/notifications")
     public PageResponse<NotificationDto> list(@AuthenticationPrincipal UserPrincipal principal,
-                                              @RequestParam(defaultValue = "false") boolean unreadOnly,
-                                              @RequestParam(defaultValue = "0") int page,
-                                              @RequestParam(defaultValue = "10") int size) {
+                                              @RequestParam(name = "unreadOnly", defaultValue = "false") boolean unreadOnly,
+                                              @RequestParam(name = "page", defaultValue = "0") int page,
+                                              @RequestParam(name = "size", defaultValue = "10") int size) {
         return service.list(principal.getId(), unreadOnly, page, size);
     }
 
@@ -57,7 +62,7 @@ public class NotificationController {
 
     @PostMapping("/api/notifications/{id}/read")
     public NotificationDto markRead(@AuthenticationPrincipal UserPrincipal principal,
-                                    @PathVariable UUID id) {
+                                    @PathVariable("id") UUID id) {
         return service.markRead(principal.getId(), id);
     }
 
@@ -69,7 +74,7 @@ public class NotificationController {
 
     @DeleteMapping("/api/notifications/{id}")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal UserPrincipal principal,
-                                       @PathVariable UUID id) {
+                                       @PathVariable("id") UUID id) {
         service.delete(principal.getId(), id);
         return ResponseEntity.noContent().build();
     }
@@ -91,7 +96,44 @@ public class NotificationController {
         }
         out.put("smsConfigured", smsService != null && smsService.isConfigured());
         out.put("smsProvider", smsService != null ? smsService.providerName() : "none");
+        out.put("smsDefaultRecipient", defaultSmsRecipient);
         out.put("recentDeliveries", deliveryTracker != null ? deliveryTracker.recent(40) : java.util.List.of());
         return out;
+    }
+
+    @PostMapping("/api/admin/notifications/test-sms")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<SmsDeliveryResult> sendTestSms(@RequestBody(required = false) Map<String, String> body) {
+        if (smsService == null) {
+            return ResponseEntity.badRequest().body(
+                    new SmsDeliveryResult(false, "SKIPPED", "none", "", "SMS service is not available."));
+        }
+        String to = body != null && body.get("to") != null && !body.get("to").isBlank()
+                ? body.get("to").trim()
+                : defaultSmsRecipient;
+        if (to == null || to.isBlank()) {
+            return ResponseEntity.badRequest().body(
+                    new SmsDeliveryResult(false, "FAILED", smsService.providerName(), "",
+                            "Provide a recipient phone number (max 12 digits)."));
+        }
+        SmsDeliveryResult result = smsService.sendSmsSync(
+                to, "Campus Security Admin", "TEST-SMS",
+                "Test alert from BiT UCSIRS. SMS delivery is operational.");
+        if (result.sent()) {
+            return ResponseEntity.ok(result);
+        }
+        return ResponseEntity.unprocessableEntity().body(result);
+    }
+
+    private static String firstRecipient(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        for (String part : raw.split(",")) {
+            if (!part.isBlank()) {
+                return part.trim();
+            }
+        }
+        return "";
     }
 }

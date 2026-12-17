@@ -26,8 +26,8 @@ public class IncidentUpdate {
     @JoinColumn(name = "incident_id", nullable = false, updatable = false)
     private Incident incident;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "updated_by", nullable = false, updatable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "updated_by", updatable = false)
     private User updatedBy;
 
     @Enumerated(EnumType.STRING)//በትክክለኛ ስማቸው (ለምሳሌ፦ "PENDING", "APPROVED", "REJECTED") በዳታቤዙ ውስጥ ያስቀምጣል።

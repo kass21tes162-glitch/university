@@ -91,6 +91,29 @@ public class IncidentService implements IIncidentService {
     public Detail create(UserPrincipal principal, CreateRequest req, List<MultipartFile> files) {
         User reporter = currentUser.load(principal);
         AccessPolicy.requireRole(reporter, Role.USER, "Only users can submit incident reports.");
+        boolean anonymous = Boolean.TRUE.equals(req.anonymous());
+        Incident incident = persistNewIncident(anonymous ? null : reporter, anonymous, req, files);
+        return toDetail(incident, reporter);
+    }
+
+    @Override
+    @Transactional
+    public AnonymousReportResponse createAnonymous(CreateRequest req, List<MultipartFile> files) {
+        Incident incident = persistNewIncident(null, true, req, files);
+        return new AnonymousReportResponse(
+                incident.getPublicId(),
+                incident.getReference(),
+                incident.getCategory().getName(),
+                incident.getLocation(),
+                incident.getIncidentDatetime(),
+                incident.getStatus().name(),
+                incident.getStatus().getLabel(),
+                isUrgent(incident),
+                true,
+                incident.getCreatedAt());
+    }
+
+    private Incident persistNewIncident(User reporter, boolean anonymous, CreateRequest req, List<MultipartFile> files) {
         IncidentCategory category = categories.findById(req.categoryId())
                 .filter(IncidentCategory::isActive)
                 .orElseThrow(() -> ApiException.badRequest("The selected category is not available."));
@@ -106,7 +129,8 @@ public class IncidentService implements IIncidentService {
         boolean urgent = Boolean.TRUE.equals(req.urgent());
 
         Incident incident = new Incident();
-        incident.setReporter(reporter);
+        incident.setReporter(anonymous ? null : reporter);
+        incident.setAnonymous(anonymous);
         incident.setCategory(category);
         incident.setLocation(req.location().trim());
         incident.setLatitude(req.latitude());
@@ -124,24 +148,31 @@ public class IncidentService implements IIncidentService {
                     stored.contentType(), stored.size()));
         }
 
-        addUpdate(incident, reporter, UpdateType.SUBMISSION,
-                urgent ? "Urgent incident report submitted." : "Incident report submitted.", true);
+        User updateActor = anonymous ? null : reporter;
+        String submissionNote = urgent
+                ? (anonymous ? "Urgent anonymous incident report submitted." : "Urgent incident report submitted.")
+                : (anonymous ? "Anonymous incident report submitted." : "Incident report submitted.");
+        addUpdate(incident, updateActor, UpdateType.SUBMISSION, submissionNote, true);
+
         String ref = incident.getReference();
         String tag = urgent ? "[URGENT] " : "";
-        notifications.notifyUser(reporter, incident,
-                tag + "Your report " + ref + " (" + category.getName() + " at " + incident.getLocation()
-                        + ") was received and is waiting for review.");
-        notifications.notifyAdmins(incident, null,
-                tag + "New incident " + ref + " (" + category.getName() + ") at "
-                        + incident.getLocation() + " reported by " + reporter.getFullName() + " needs review.");
-        if (urgent) {
-            notifications.notifyUrgentIncidentSms(incident, null, true,
-                    "Urgent report " + ref + " (" + category.getName() + ") at " + incident.getLocation()
-                            + " reported by " + reporter.getFullName() + ". Immediate response required.");
+        String reporterLabel = anonymous || reporter == null ? "an anonymous reporter" : reporter.getFullName();
+        if (!anonymous && reporter != null) {
+            notifications.notifyUser(reporter, incident,
+                    tag + "Your report " + ref + " (" + category.getName() + " at " + incident.getLocation()
+                            + ") was received and is waiting for review.");
         }
-        recordAudit(reporter, "INCIDENT_CREATED", incident,
+        notifications.notifyAdmins(incident, null,
+                tag + "New " + (anonymous ? "anonymous " : "") + "incident " + ref + " (" + category.getName() + ") at "
+                        + incident.getLocation() + " reported by " + reporterLabel + " needs review.");
+        if (urgent) {
+            notifications.notifyUrgentIncidentSms(incident, null, !anonymous,
+                    "Urgent " + (anonymous ? "anonymous " : "") + "report " + ref + " (" + category.getName() + ") at "
+                            + incident.getLocation() + " reported by " + reporterLabel + ". Immediate response required.");
+        }
+        recordAudit(updateActor, anonymous ? "ANONYMOUS_INCIDENT_CREATED" : "INCIDENT_CREATED", incident,
                 (urgent ? "Submitted URGENT " : "Submitted ") + ref + " in " + category.getName());
-        return toDetail(incident, reporter);
+        return incident;
     }
 
     private void deleteFileIfTransactionFails(String storedFileName) {
@@ -203,7 +234,7 @@ public class IncidentService implements IIncidentService {
                     i.getIncidentDatetime().format(CSV_TIME),
                     i.getPriority().getLabel(),
                     i.getStatus().getLabel(),
-                    i.getReporter().getFullName(),
+                    i.isAnonymous() || i.getReporter() == null ? "Anonymous" : i.getReporter().getFullName(),
                     i.getAssignedOfficer() == null ? "" : i.getAssignedOfficer().getFullName(),
                     i.getCreatedAt().format(CSV_TIME),
                     i.getClosedAt() == null ? "" : i.getClosedAt().format(CSV_TIME))));
@@ -281,6 +312,15 @@ public class IncidentService implements IIncidentService {
 
     // ------------------------------------------------------------------ workflow
 
+    @Override
+    @Transactional
+    public Detail reopen(UserPrincipal principal, UUID id, ReopenRequest req) {
+        User actor = currentUser.load(principal);
+        AccessPolicy.requireAdmin(actor, "Only administrators can reopen a closed report.");
+        return changeStatus(principal, id,
+                new StatusChangeRequest(IncidentStatus.UNDER_REVIEW, req.reason(), req.visibleToReporter()));
+    }
+
     @Transactional
     public Detail changeStatus(UserPrincipal principal, UUID id, StatusChangeRequest req) {
         User actor = currentUser.load(principal);
@@ -289,28 +329,42 @@ public class IncidentService implements IIncidentService {
         IncidentStatus from = incident.getStatus();
         IncidentStatus to = req.status();
 
+        if (from == IncidentStatus.CLOSED) {
+            AccessPolicy.requireAdmin(actor, "Only administrators can reopen a closed report.");
+        }
         if (!WorkflowPolicy.canTransition(actor.getRole(), from, to)) {
             throw ApiException.conflict("This change is not allowed: " + from.getLabel() + " \u2192 " + to.getLabel() + ".");
         }
         String note = clean(req.note());
         if (WorkflowPolicy.noteRequired(from, to) && note == null) {
-            throw ApiException.badRequest("Please add a note explaining this change.");
+            String msg = from == IncidentStatus.CLOSED
+                    ? "Please provide a reason for reopening this closed report."
+                    : "Please add a note explaining this change.";
+            throw ApiException.badRequest(msg);
         }
 
         incident.setStatus(to);
         if (to == IncidentStatus.CLOSED) {
             incident.setClosedAt(LocalDateTime.now());
+        } else if (from == IncidentStatus.CLOSED) {
+            incident.setClosedAt(null);
         }
         incidents.save(incident);
 
-        addUpdate(incident, actor, UpdateType.STATUS_CHANGE,
-                "Status changed from " + from.getLabel() + " to " + to.getLabel() + ".", true, to);
+        boolean reopened = from == IncidentStatus.CLOSED;
+        String summaryMessage = reopened
+                ? "Report reopened from Closed to " + to.getLabel() + "."
+                : "Status changed from " + from.getLabel() + " to " + to.getLabel() + ".";
+        addUpdate(incident, actor, UpdateType.STATUS_CHANGE, summaryMessage, true, to);
         if (note != null) {
             boolean visible = req.visibleToReporter() == null || req.visibleToReporter();
             addUpdate(incident, actor, UpdateType.NOTE, note, visible, to);
         }
         notifyStatusChange(incident, actor, from, to);
-        recordAudit(actor, "INCIDENT_STATUS_CHANGED", incident, from.name() + " -> " + to.name());
+        recordAudit(actor,
+                reopened ? "INCIDENT_REOPENED" : "INCIDENT_STATUS_CHANGED",
+                incident,
+                from.name() + " -> " + to.name() + (reopened && note != null ? " (" + note + ")" : ""));
         return toDetail(incident, actor);
     }
 
@@ -322,10 +376,19 @@ public class IncidentService implements IIncidentService {
         String tag = urgent ? "[URGENT] " : "";
         switch (to) {
             case UNDER_REVIEW -> {
-                notifications.notifyUser(reporter, incident,
-                        tag + "Your report " + ref + " is now under review.");
-                notifications.notifyAdmins(incident, actor.getId(),
-                        tag + actor.getFullName() + " moved " + ref + " to Under Review.");
+                if (from == IncidentStatus.CLOSED) {
+                    notifications.notifyUser(reporter, incident,
+                            tag + "Your previously closed report " + ref + " was reopened and is under review.");
+                    notifications.notifyUser(officer, incident,
+                            tag + "Closed report " + ref + " was reopened by an administrator.");
+                    notifications.notifyAdmins(incident, actor.getId(),
+                            tag + actor.getFullName() + " reopened closed report " + ref + ".");
+                } else {
+                    notifications.notifyUser(reporter, incident,
+                            tag + "Your report " + ref + " is now under review.");
+                    notifications.notifyAdmins(incident, actor.getId(),
+                            tag + actor.getFullName() + " moved " + ref + " to Under Review.");
+                }
             }
             case IN_PROGRESS -> {
                 if (from == IncidentStatus.RESOLVED) {
@@ -416,8 +479,13 @@ public class IncidentService implements IIncidentService {
             notifications.notifyUserSms(officer, incident,
                     "Assigned urgent incident " + ref + " (" + incident.getCategory().getName() + ") at "
                             + incident.getLocation() + ". Please respond immediately.");
-            notifications.notifyUserSms(incident.getReporter(), incident,
-                    "Your urgent report " + ref + " was assigned to security officer " + officer.getFullName() + ".");
+            if (!incident.isAnonymous() && incident.getReporter() != null) {
+                notifications.notifyUserSms(incident.getReporter(), incident,
+                        "Your urgent report " + ref + " was assigned to security officer " + officer.getFullName() + ".");
+            }
+            notifications.notifyUrgentIncidentSms(incident, admin.getId(), false,
+                    "Urgent incident " + ref + " assigned to " + officer.getFullName()
+                            + " at " + incident.getLocation() + ".");
         }
         recordAudit(admin, "INCIDENT_ASSIGNED", incident, "Assigned " + ref + " to " + officer.getEmail());
         return toDetail(incident, admin);
@@ -439,14 +507,20 @@ public class IncidentService implements IIncidentService {
         incidents.save(incident);
         addUpdate(incident, admin, UpdateType.PRIORITY_CHANGE,
                 "Priority changed from " + old.getLabel() + " to " + priority.getLabel() + ".", false);
+        String ref = incident.getReference();
+        boolean urgent = isUrgent(incident);
+        String tag = urgent ? "[URGENT] " : "";
         notifications.notifyUser(incident.getAssignedOfficer(), incident,
-                "Priority of " + incident.getReference() + " is now " + priority.getLabel() + ".");
-        if (isUrgent(incident)) {
-            String urgentMsg = "[URGENT] Priority of " + incident.getReference() + " at "
+                tag + "Priority of " + ref + " at " + incident.getLocation() + " is now " + priority.getLabel() + ".");
+        if (urgent) {
+            notifications.notifyUser(incident.getReporter(), incident,
+                    "[URGENT] Your report " + ref + " at " + incident.getLocation()
+                            + " was marked as " + priority.getLabel() + " priority for immediate attention.");
+            String urgentMsg = "[URGENT] Priority of " + ref + " at "
                     + incident.getLocation() + " was set to " + priority.getLabel() + ".";
             notifications.notifyAdmins(incident, admin.getId(), urgentMsg);
-            notifications.notifyUrgentIncidentSms(incident, admin.getId(), false,
-                    "Incident " + incident.getReference() + " marked " + priority.getLabel()
+            notifications.notifyUrgentIncidentSms(incident, admin.getId(), true,
+                    "Incident " + ref + " marked " + priority.getLabel()
                             + " priority at " + incident.getLocation() + ".");
         }
         recordAudit(admin, "INCIDENT_PRIORITY_CHANGED", incident, old.name() + " -> " + priority.name());
@@ -588,7 +662,7 @@ public class IncidentService implements IIncidentService {
                         a.getNote(), a.getAssignedAt()))
                 .toList();
 
-        User reporter = i.getReporter();
+        User reporter = i.isAnonymous() ? null : i.getReporter();
         User officer = i.getAssignedOfficer();
         return new Detail(
                 i.getPublicId(), i.getReference(),
@@ -597,10 +671,12 @@ public class IncidentService implements IIncidentService {
                 reporterUser ? null : i.getPriority().name(),
                 reporterUser ? null : i.getPriority().getLabel(),
                 isUrgent(i),
+                i.isAnonymous(),
                 i.getStatus().name(), i.getStatus().getLabel(),
                 i.getCreatedAt(), i.getUpdatedAt(), i.getClosedAt(),
                 reporterUser ? null : i.getExportedAt(),
-                reporterUser ? null : new Person(reporter.getPublicId(), reporter.getFullName(), reporter.getEmail(), reporter.getPhone()),
+                reporterUser || reporter == null ? null
+                        : new Person(reporter.getPublicId(), reporter.getFullName(), reporter.getEmail(), reporter.getPhone()),
                 reporterUser || officer == null ? null
                         : new Person(officer.getPublicId(), officer.getFullName(), officer.getEmail(), officer.getPhone()),
                 officer != null,
@@ -615,12 +691,16 @@ public class IncidentService implements IIncidentService {
         boolean reporterUser = viewer.getRole() == Role.USER;
         String author;
         String authorRole;
-        if (reporterUser) {
-            author = u.getUpdatedBy().getId().equals(viewer.getId()) ? "You" : "BiT Security Team";
+        User authorUser = u.getUpdatedBy();
+        if (authorUser == null) {
+            author = "Anonymous Reporter";
+            authorRole = "";
+        } else if (reporterUser) {
+            author = authorUser.getId().equals(viewer.getId()) ? "You" : "BiT Security Team";
             authorRole = "";
         } else {
-            author = u.getUpdatedBy().getFullName();
-            authorRole = u.getUpdatedBy().getRole().getLabel();
+            author = authorUser.getFullName();
+            authorRole = authorUser.getRole().getLabel();
         }
         return new UpdateDto(u.getId(), u.getUpdateType().name(), u.getStatus().name(), u.getStatus().getLabel(),
                 u.getUpdateNote(), u.isVisibleToReporter(), author, authorRole, u.getCreatedAt());

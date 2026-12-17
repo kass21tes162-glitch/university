@@ -4,6 +4,7 @@ import com.bahrdar_university.incident_reporting_system.business.enums.AccountSt
 import com.bahrdar_university.incident_reporting_system.business.enums.Job;
 import com.bahrdar_university.incident_reporting_system.business.enums.Role;
 import com.bahrdar_university.incident_reporting_system.business.entity.User;
+import com.bahrdar_university.incident_reporting_system.business.validation.ValidPhone;
 import jakarta.validation.constraints.*;
 
 import java.time.LocalDateTime;
@@ -40,7 +41,7 @@ public final class UserDtos {
             String confirmPassword,
             @NotNull(message = "Job is required") Job job,
             Role role,
-            @Size(max = 30, message = "Phone must be at most 30 characters") @Pattern(regexp = "^[0-9+()\\- ]*$", message = "Phone may contain digits, spaces, + ( ) - only") String phone) {
+            @ValidPhone String phone) {
 
         public RegisterRequest(String fullName, String email, String password, String confirmPassword,
                                Job job, String phone) {
@@ -54,7 +55,7 @@ public final class UserDtos {
             @NotBlank(message = "Password is required") @Pattern(regexp = PASSWORD_RULE, message = PASSWORD_MESSAGE) String password,
             @NotNull(message = "Role is required") Role role,
             Job job,
-            @Size(max = 30) @Pattern(regexp = "^[0-9+()\\- ]*$", message = "Phone may contain digits, spaces, + ( ) - only") String phone) {
+            @ValidPhone String phone) {
 
         public CreateUserRequest(String fullName, String email, String password, Role role, String phone) {
             this(fullName, email, password, role, null, phone);
@@ -63,7 +64,7 @@ public final class UserDtos {
 
     public record UpdateUserRequest(
             @NotBlank(message = "Full name is required") @Size(min = 2, max = 100, message = "Full name must be 2-100 characters") String fullName,
-            @Size(max = 30) @Pattern(regexp = "^[0-9+()\\- ]*$", message = "Phone may contain digits, spaces, + ( ) - only") String phone,
+            @ValidPhone String phone,
             @NotNull(message = "Role is required") Role role) {
     }
 
@@ -76,7 +77,7 @@ public final class UserDtos {
 
     public record ProfileUpdateRequest(
             @NotBlank(message = "Full name is required") @Size(min = 2, max = 100, message = "Full name must be 2-100 characters") String fullName,
-            @Size(max = 30) @Pattern(regexp = "^[0-9+()\\- ]*$", message = "Phone may contain digits, spaces, + ( ) - only") String phone) {
+            @ValidPhone String phone) {
     }
 
     public record ChangePasswordRequest(

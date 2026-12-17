@@ -1,7 +1,7 @@
-import { startPage } from '../page.js';
+import { initPage, HOME } from '../shell.js';
 import { get, request } from '../api.js';
-import { icon } from '../icons.js';
-import { esc, toast, setLoading, clearErrors, showFieldErrors, alertBox, formatBytes } from '../ui.js';
+import { icon, bduLogo } from '../icons.js';
+import { esc, fmtDateTime, toast, setLoading, clearErrors, showFieldErrors, alertBox, formatBytes } from '../ui.js';
 import { detectAccuratePosition, formatAccuracy, parseGoogleMapsCoords } from '../geo.js';
 
 const MAX_FILES = 3;
@@ -18,7 +18,71 @@ const BIT_AREAS_FALLBACK = [
   { name: 'Sports Field & Campus Grounds', latitude: 11.5998, longitude: 37.3965 }
 ];
 
-startPage({ title: 'Submit Incident', roles: ['USER'] }, async (user, root) => {
+async function resolveOptionalUser() {
+  try {
+    const res = await fetch('/api/auth/me', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (e) {
+    return null;
+  }
+}
+
+function mountPublicShell() {
+  document.title = 'Anonymous Incident Report \u00b7 BiT UCSIRS';
+  const content = document.getElementById('content');
+  const shell = document.createElement('div');
+  shell.className = 'public-shell';
+  shell.innerHTML = `
+    <header class="public-header">
+      <div class="public-wrap public-header-inner">
+        <a class="brand home-brand" href="/">
+          <div class="brand-mark brand-logo">${bduLogo()}</div>
+          <div>
+            <div class="brand-name"><span class="bdu-tag">BiT</span> &middot; UCSIRS</div>
+            <div class="brand-sub">Bahir Dar Institute of Technology &middot; Anonymous Reporting</div>
+          </div>
+        </a>
+        <div class="row">
+          <a class="btn btn-sm" href="/">Home</a>
+          <a class="btn btn-primary btn-sm" href="/login.html">Sign in</a>
+        </div>
+      </div>
+    </header>`;
+  content.parentNode.insertBefore(shell, content);
+  shell.appendChild(content);
+  const footer = document.createElement('footer');
+  footer.className = 'app-footer';
+  footer.innerHTML = `
+    <div class="public-wrap app-footer-inner">
+      <div class="small"><strong>Bahir Dar Institute of Technology (BiT)</strong> &middot; Campus Safety &amp; Incident Reporting System</div>
+      <div class="row small">
+        <a href="/">Home</a>
+        <a href="/login.html">Sign in</a>
+        <a href="tel:0992741269">Emergency: 0992741269</a>
+      </div>
+    </div>`;
+  shell.appendChild(footer);
+  return document.getElementById('page');
+}
+
+(async () => {
+  const existingUser = await resolveOptionalUser();
+  if (existingUser && existingUser.role !== 'USER') {
+    window.location.replace(HOME[existingUser.role] || '/login.html');
+    return;
+  }
+
+  let user = null;
+  let root;
+  if (existingUser) {
+    user = await initPage({ title: 'Submit Incident', roles: ['USER'] });
+    root = document.getElementById('page');
+  } else {
+    root = mountPublicShell();
+  }
+  const isLoggedIn = Boolean(user);
+
   let categories = [];
   let campusAreas = BIT_AREAS_FALLBACK;
   try {
@@ -35,8 +99,17 @@ startPage({ title: 'Submit Incident', roles: ['USER'] }, async (user, root) => {
   const nowLocal = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
 
   root.innerHTML = `
-    <div class="page-head"><div><h1>Report an incident</h1><p>Provide as much accurate detail as you can. Fields marked * are required.</p></div></div>
-    <div class="alert alert-warn mb-2" role="note">${icon('alert')}<span><strong>Emergency?</strong> UCSIRS is not an emergency service. Call campus security or the emergency services first, then file this report.</span></div>
+    <div class="page-head">
+      <div>
+        <h1>${isLoggedIn ? 'Report an incident' : 'Submit an anonymous incident report'}</h1>
+        <p>${isLoggedIn
+          ? 'Provide as much accurate detail as you can. Fields marked * are required.'
+          : 'No account or login required. Your identity will not be recorded or exposed.'}</p>
+      </div>
+      ${!isLoggedIn ? `<a class="btn btn-sm" href="/login.html">Have an account? Sign in</a>` : ''}
+    </div>
+    ${!isLoggedIn ? `<div class="alert alert-info mb-2" role="note">${icon('shield')}<span><strong>Anonymous Reporting:</strong> You are reporting without signing in. Campus safety officers and administrators will review this report without seeing any reporter identity.</span></div>` : ''}
+    <div class="alert alert-warn mb-2" role="note">${icon('alert')}<span><strong>Emergency?</strong> UCSIRS is not an emergency service. Call campus security (<a href="tel:0992741269">0992741269</a>) or emergency services first, then file this report.</span></div>
     <div class="card"><form id="inc-form" class="stack" novalidate>
       <div id="form-msg"></div>
       <div class="form-grid">
@@ -70,6 +143,13 @@ startPage({ title: 'Submit Incident', roles: ['USER'] }, async (user, root) => {
         <div class="field full"><label for="description">Description <span class="req">*</span></label>
           <textarea class="input" id="description" name="description" maxlength="5000" rows="6" placeholder="What happened? Who or what was involved? Is anyone in danger?"></textarea>
           <div class="row between"><div class="field-error"></div><span class="help" id="desc-count">0 / 5000</span></div></div>
+        ${isLoggedIn ? `
+        <div class="field full">
+          <label class="check" for="anonymous">
+            <input type="checkbox" id="anonymous" name="anonymous">
+            <span><strong>Submit anonymously</strong> &mdash; hide my identity and do not link this report to my account</span>
+          </label>
+        </div>` : ''}
         <div class="field full">
           <label class="check" for="urgent">
             <input type="checkbox" id="urgent" name="urgent">
@@ -84,8 +164,8 @@ startPage({ title: 'Submit Incident', roles: ['USER'] }, async (user, root) => {
           <div class="previews" id="previews"></div>
           <div class="field-error" id="img-error"></div></div>
       </div>
-      <div class="row"><button class="btn btn-primary" type="submit">${icon('check')}Submit report</button>
-        <a class="btn btn-ghost" href="/user/dashboard.html">Cancel</a></div>
+      <div class="row"><button class="btn btn-primary" type="submit">${icon('check')}${isLoggedIn ? 'Submit report' : 'Submit anonymous report'}</button>
+        <a class="btn btn-ghost" href="${isLoggedIn ? '/user/dashboard.html' : '/'}">Cancel</a></div>
     </form></div>`;
 
   const form = root.querySelector('#inc-form');
@@ -233,12 +313,14 @@ startPage({ title: 'Submit Incident', roles: ['USER'] }, async (user, root) => {
     if (form.description.value.trim().length < 10) errors.description = 'Describe the incident (at least 10 characters).';
     if (showFieldErrors(form, errors)) return;
 
+    const submitAnonymous = !isLoggedIn || Boolean(form.anonymous && form.anonymous.checked);
     const fd = new FormData();
     fd.append('categoryId', form.categoryId.value);
     fd.append('incidentDatetime', form.incidentDatetime.value);
     fd.append('location', form.location.value.trim());
     fd.append('description', form.description.value.trim());
     fd.append('urgent', form.urgent.checked ? 'true' : 'false');
+    fd.append('anonymous', submitAnonymous ? 'true' : 'false');
     if (coords) {
       fd.append('latitude', String(coords.lat));
       fd.append('longitude', String(coords.lng));
@@ -248,9 +330,32 @@ startPage({ title: 'Submit Incident', roles: ['USER'] }, async (user, root) => {
     const btn = form.querySelector('button[type=submit]');
     setLoading(btn, true);
     try {
-      const created = await request('/api/incidents', { method: 'POST', body: fd });
+      const endpoint = isLoggedIn ? '/api/incidents' : '/api/incidents/anonymous';
+      const created = await request(endpoint, { method: 'POST', body: fd });
       toast('Report ' + created.reference + ' submitted.', 'success');
-      window.location.href = '/user/incident-details.html?id=' + created.id;
+      if (submitAnonymous) {
+        const catName = created.categoryName || (created.category && created.category.name) || '';
+        root.innerHTML = `
+          <div class="card stack">
+            <div class="alert alert-success" role="status">${icon('check')}<span><strong>Anonymous report submitted.</strong> Your identity was not recorded.</span></div>
+            <h2>Reference: <span class="mono">${esc(created.reference)}</span></h2>
+            <dl class="kv">
+              <dt>Status</dt><dd><span class="badge st-SUBMITTED">${esc(created.statusLabel || 'Submitted')}</span>${created.urgent ? ' <span class="badge pr-CRITICAL">Urgent</span>' : ''}</dd>
+              ${catName ? `<dt>Category</dt><dd>${esc(catName)}</dd>` : ''}
+              <dt>Location</dt><dd>${esc(created.location)}</dd>
+              <dt>Incident time</dt><dd>${fmtDateTime(created.incidentDatetime)}</dd>
+              <dt>Submitted</dt><dd>${fmtDateTime(created.createdAt)}</dd>
+            </dl>
+            <p class="muted small">Save reference <strong class="mono">${esc(created.reference)}</strong> for your records. Campus safety administrators have been notified.</p>
+            <div class="row wrap">
+              <a class="btn btn-primary" href="/user/submit-incident.html">Submit another report</a>
+              <a class="btn" href="${isLoggedIn ? '/user/dashboard.html' : '/'}">${isLoggedIn ? 'Go to Dashboard' : 'Back to Home'}</a>
+            </div>
+          </div>`;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        window.location.href = '/user/incident-details.html?id=' + created.id;
+      }
     } catch (err) {
       showFieldErrors(form, err.errors);
       root.querySelector('#form-msg').innerHTML = alertBox('error', err.message);
@@ -258,4 +363,4 @@ startPage({ title: 'Submit Incident', roles: ['USER'] }, async (user, root) => {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   });
-});
+})();

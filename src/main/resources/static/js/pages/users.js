@@ -3,7 +3,7 @@ import { get, post, put, patch, query } from '../api.js';
 import { icon } from '../icons.js';
 import {
   esc, fmtDate, toast, debounce, skeletonRows, emptyState, errorState, renderPager, openModal, confirmDialog,
-  setLoading, clearErrors, showFieldErrors
+  setLoading, clearErrors, showFieldErrors, enforcePhoneInput, validatePhone
 } from '../ui.js';
 
 const JOB_LABELS = {
@@ -116,12 +116,15 @@ startPage({ title: 'User Management', roles: ['ADMIN'] }, async (me, root) => {
         <div class="modal-actions"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary" type="submit">Create account</button></div>
       </form>`);
     const f = m.el.querySelector('#u-form');
+    enforcePhoneInput(f.phone);
     f.role.addEventListener('change', () => {
       if (f.role.value !== 'USER' && f.job.value === 'STUDENT') f.job.value = 'OTHER';
     });
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
       clearErrors(f);
+      const phoneErr = validatePhone(f.phone.value);
+      if (phoneErr) { showFieldErrors(f, { phone: phoneErr }); return; }
       const payload = {
         fullName: f.fullName.value.trim(),
         email: f.email.value.trim(),
@@ -164,9 +167,12 @@ startPage({ title: 'User Management', roles: ['ADMIN'] }, async (me, root) => {
         <div class="modal-actions"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary" type="submit">Save changes</button></div>
       </form>`);
     const f = m.el.querySelector('#e-form');
+    enforcePhoneInput(f.phone);
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
       clearErrors(f);
+      const phoneErr = validatePhone(f.phone.value);
+      if (phoneErr) { showFieldErrors(f, { phone: phoneErr }); return; }
       const btn = f.querySelector('button[type=submit]');
       setLoading(btn, true);
       try {

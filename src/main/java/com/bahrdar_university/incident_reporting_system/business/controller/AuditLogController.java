@@ -19,11 +19,11 @@ public class AuditLogController {
     private final IAuditLogService auditLogs;
 
     @GetMapping
-    public PageResponse<AuditLogDto> list(@RequestParam(required = false) String action,
-                                          @RequestParam(required = false) String entityType,
-                                          @RequestParam(required = false) String entityId,
-                                          @RequestParam(defaultValue = "0") int page,
-                                          @RequestParam(defaultValue = "20") int size) {
+    public PageResponse<AuditLogDto> list(@RequestParam(name = "action", required = false) String action,
+                                          @RequestParam(name = "entityType", required = false) String entityType,
+                                          @RequestParam(name = "entityId", required = false) String entityId,
+                                          @RequestParam(name = "page", defaultValue = "0") int page,
+                                          @RequestParam(name = "size", defaultValue = "20") int size) {
         return auditLogs.search(action, entityType, entityId, page, size);
     }
 }

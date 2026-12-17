@@ -12,11 +12,13 @@ import java.util.UUID;
 
 public interface IIncidentService {
     Detail create(UserPrincipal principal, CreateRequest req, List<MultipartFile> files);
+    AnonymousReportResponse createAnonymous(CreateRequest req, List<MultipartFile> files);
     PageResponse<Summary> search(UserPrincipal principal, Filter filter, int page, int size);
     Detail get(UserPrincipal principal, UUID id);
     ImageContent loadImage(UserPrincipal principal, UUID incidentId, UUID imageId);
     String exportCsv(UserPrincipal principal, Filter filter);
     Detail changeStatus(UserPrincipal principal, UUID id, StatusChangeRequest req);
+    Detail reopen(UserPrincipal principal, UUID id, ReopenRequest req);
     Detail assign(UserPrincipal principal, UUID id, AssignRequest req);
     Detail setPriority(UserPrincipal principal, UUID id, Priority priority);
     Detail setCategory(UserPrincipal principal, UUID id, Long categoryId);

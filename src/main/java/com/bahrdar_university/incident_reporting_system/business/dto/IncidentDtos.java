@@ -28,17 +28,29 @@ public final class IncidentDtos {
             @DecimalMax(value = "90.0", message = "Latitude must be between -90 and 90") Double latitude,
             @DecimalMin(value = "-180.0", message = "Longitude must be between -180 and 180")
             @DecimalMax(value = "180.0", message = "Longitude must be between -180 and 180") Double longitude,
-            Boolean urgent) {
+            Boolean urgent,
+            Boolean anonymous) {
 
         public CreateRequest(Long categoryId, String location, LocalDateTime incidentDatetime,
                              String description, Double latitude, Double longitude) {
-            this(categoryId, location, incidentDatetime, description, latitude, longitude, Boolean.FALSE);
+            this(categoryId, location, incidentDatetime, description, latitude, longitude, Boolean.FALSE, Boolean.FALSE);
+        }
+
+        public CreateRequest(Long categoryId, String location, LocalDateTime incidentDatetime,
+                             String description, Double latitude, Double longitude, Boolean urgent) {
+            this(categoryId, location, incidentDatetime, description, latitude, longitude, urgent, Boolean.FALSE);
         }
     }
 
     public record StatusChangeRequest(
             @NotNull(message = "Status is required") IncidentStatus status,
             @Size(max = 2000, message = "Note must be at most 2000 characters") String note,
+            Boolean visibleToReporter) {
+    }
+
+    public record ReopenRequest(
+            @NotBlank(message = "Reason is required to reopen a closed report")
+            @Size(max = 2000, message = "Reason must be at most 2000 characters") String reason,
             Boolean visibleToReporter) {
     }
 
@@ -72,7 +84,7 @@ public final class IncidentDtos {
     public record Summary(UUID id, String reference, String categoryName, String location,
                           Double latitude, Double longitude,
                           LocalDateTime incidentDatetime, String priority, String priorityLabel,
-                          boolean urgent,
+                          boolean urgent, boolean anonymous,
                           String status, String statusLabel, String reporterName, String assignedOfficerName,
                           LocalDateTime createdAt, LocalDateTime updatedAt, LocalDateTime exportedAt) {
     }
@@ -99,10 +111,15 @@ public final class IncidentDtos {
     public record Detail(UUID id, String reference, CategoryRef category, String location,
                          Double latitude, Double longitude,
                          LocalDateTime incidentDatetime, String description, String priority, String priorityLabel,
-                         boolean urgent,
+                         boolean urgent, boolean anonymous,
                          String status, String statusLabel, LocalDateTime createdAt, LocalDateTime updatedAt,
                          LocalDateTime closedAt, LocalDateTime exportedAt, Person reporter, Person assignedOfficer,
                          boolean assigned, List<ImageDto> images, List<UpdateDto> updates,
                          List<AssignmentDto> assignments, Actions actions) {
+    }
+
+    public record AnonymousReportResponse(UUID id, String reference, String categoryName, String location,
+                                          LocalDateTime incidentDatetime, String status, String statusLabel,
+                                          boolean urgent, boolean anonymous, LocalDateTime createdAt) {
     }
 }

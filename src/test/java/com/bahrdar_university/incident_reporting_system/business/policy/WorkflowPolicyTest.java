@@ -14,6 +14,7 @@ class WorkflowPolicyTest {
         assertThat(WorkflowPolicy.canTransition(Role.ADMIN, SUBMITTED, UNDER_REVIEW)).isTrue();
         assertThat(WorkflowPolicy.canTransition(Role.ADMIN, RESOLVED, CLOSED)).isTrue();
         assertThat(WorkflowPolicy.canTransition(Role.ADMIN, RESOLVED, IN_PROGRESS)).isTrue();
+        assertThat(WorkflowPolicy.canTransition(Role.ADMIN, CLOSED, UNDER_REVIEW)).isTrue();
 
         assertThat(WorkflowPolicy.canTransition(Role.ADMIN, SUBMITTED, CLOSED)).isFalse();
         assertThat(WorkflowPolicy.canTransition(Role.ADMIN, ASSIGNED, IN_PROGRESS)).isFalse();
@@ -26,6 +27,7 @@ class WorkflowPolicyTest {
 
         assertThat(WorkflowPolicy.canTransition(Role.OFFICER, RESOLVED, CLOSED)).isFalse();
         assertThat(WorkflowPolicy.canTransition(Role.OFFICER, SUBMITTED, UNDER_REVIEW)).isFalse();
+        assertThat(WorkflowPolicy.canTransition(Role.OFFICER, CLOSED, UNDER_REVIEW)).isFalse();
     }
 
     @Test
@@ -40,6 +42,7 @@ class WorkflowPolicyTest {
     void noteRequirementAndAssignmentPolicies() {
         assertThat(WorkflowPolicy.noteRequired(IN_PROGRESS, RESOLVED)).isTrue();
         assertThat(WorkflowPolicy.noteRequired(RESOLVED, IN_PROGRESS)).isTrue();
+        assertThat(WorkflowPolicy.noteRequired(CLOSED, UNDER_REVIEW)).isTrue();
         assertThat(WorkflowPolicy.noteRequired(SUBMITTED, UNDER_REVIEW)).isFalse();
 
         assertThat(WorkflowPolicy.canAssign(SUBMITTED)).isFalse();

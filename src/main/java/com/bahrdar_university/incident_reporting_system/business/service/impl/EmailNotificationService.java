@@ -143,10 +143,7 @@ public class EmailNotificationService implements IEmailNotificationService {
     }
 
     private static HttpSender defaultHttpSender() {
-        HttpClient client = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(10))
-                .followRedirects(HttpClient.Redirect.NORMAL)
-                .build();
+        HttpClient client = HttpClientSupport.newHttpClient(Duration.ofSeconds(10));
         return (uri, headers, body) -> {
             HttpRequest.Builder builder = HttpRequest.newBuilder(uri)
                     .timeout(Duration.ofSeconds(15))
@@ -350,6 +347,19 @@ public class EmailNotificationService implements IEmailNotificationService {
         HttpResult res = httpSender.post(URI.create(webhookUrl), headers, objectMapper.writeValueAsString(payload));
         if (res.statusCode() < 200 || res.statusCode() >= 300) {
             throw new IllegalStateException("Email webhook HTTP " + res.statusCode() + ": " + res.body());
+        }
+        String respBody = res.body() == null ? "" : res.body().trim();
+        if (respBody.startsWith("<")) {
+            throw new IllegalStateException("Email webhook returned HTML instead of JSON (check Apps Script deployment/access).");
+        }
+        if (respBody.startsWith("{")) {
+            var json = objectMapper.readTree(respBody);
+            if (json.has("ok") && !json.get("ok").asBoolean(true)) {
+                throw new IllegalStateException("Email webhook error: " + json.path("error").asText(respBody));
+            }
+            if (json.hasNonNull("error") && !json.get("error").asText("").isBlank()) {
+                throw new IllegalStateException("Email webhook error: " + json.get("error").asText());
+            }
         }
     }
 

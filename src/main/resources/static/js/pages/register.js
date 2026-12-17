@@ -1,10 +1,9 @@
 import { request, get } from '../api.js';
 import { HOME } from '../shell.js';
 import { icon } from '../icons.js';
-import { alertBox, setLoading, initPasswordToggles } from '../ui.js';
+import { alertBox, setLoading, initPasswordToggles, enforcePhoneInput, validatePhone } from '../ui.js';
 
 const PASSWORD_RULE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{5,72}$/;
-const PHONE_RULE = /^[0-9+()\- ]*$/;
 
 const form = document.getElementById('register-form');
 const msg = document.getElementById('msg');
@@ -13,6 +12,13 @@ document.querySelectorAll('[data-icon]').forEach((el) => {
   el.innerHTML = icon(el.dataset.icon);
 });
 initPasswordToggles(document);
+enforcePhoneInput(form.phone, {
+  onFeedback: (msgText) => {
+    const el = document.getElementById('err-phone');
+    if (el) el.textContent = msgText || '';
+    form.phone.closest('.field')?.classList.toggle('invalid', Boolean(msgText));
+  }
+});
 
 // Already signed in? Go straight to the role dashboard.
 get('/api/auth/me')
@@ -60,8 +66,9 @@ form.addEventListener('submit', async (e) => {
     fieldError('job', 'Please select your position at BiT.');
     hasError = true;
   }
-  if (phone && (phone.length > 30 || !PHONE_RULE.test(phone))) {
-    fieldError('phone', 'Phone may contain digits, spaces, + ( ) - only (max 30 characters).');
+  const phoneErr = validatePhone(phone);
+  if (phoneErr) {
+    fieldError('phone', phoneErr);
     hasError = true;
   }
   if (!password) {

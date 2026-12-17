@@ -15,7 +15,8 @@ const ACTION_LABEL = {
   'ASSIGNED>IN_PROGRESS': ['Start work', 'btn-primary'],
   'IN_PROGRESS>RESOLVED': ['Mark completed for review', 'btn-success'],
   'RESOLVED>CLOSED': ['Close incident', 'btn-success'],
-  'RESOLVED>IN_PROGRESS': ['Send back for rework', 'btn-danger']
+  'RESOLVED>IN_PROGRESS': ['Send back for rework', 'btn-danger'],
+  'CLOSED>UNDER_REVIEW': ['Reopen report', 'btn-primary']
 };
 
 const TYPE_LABEL = {
@@ -74,7 +75,9 @@ export async function mountIncidentDetail({ user, root, backHref, backLabel }) {
               <dt>Last updated</dt><dd>${fmtDateTime(d.updatedAt)}</dd>
               ${d.closedAt ? `<dt>Closed on</dt><dd>${fmtDateTime(d.closedAt)}</dd>` : ''}
               ${staff && d.exportedAt ? `<dt>Exported to Excel</dt><dd>${fmtDateTime(d.exportedAt)}</dd>` : ''}
-              ${staff && d.reporter ? `<dt>Reporter</dt><dd>${esc(d.reporter.fullName)}<span class="sub muted small"> &middot; ${esc(d.reporter.email)}${d.reporter.phone ? ' &middot; ' + esc(d.reporter.phone) : ''}</span></dd>` : ''}
+              ${staff ? (d.reporter
+                ? `<dt>Reporter</dt><dd>${esc(d.reporter.fullName)}<span class="sub muted small"> &middot; ${esc(d.reporter.email)}${d.reporter.phone ? ' &middot; ' + esc(d.reporter.phone) : ''}</span></dd>`
+                : `<dt>Reporter</dt><dd><span class="badge">Anonymous</span> <span class="muted small">Identity not recorded</span></dd>`) : ''}
               ${staff ? `<dt>Assigned officer</dt><dd>${d.assignedOfficer ? esc(d.assignedOfficer.fullName) : '<span class="faint">Not assigned yet</span>'}</dd>`
                       : `<dt>Assignment</dt><dd>${d.assigned ? 'A security officer is handling your report' : '<span class="faint">Waiting for assignment</span>'}</dd>`}
             </dl>
@@ -108,7 +111,7 @@ export async function mountIncidentDetail({ user, root, backHref, backLabel }) {
       <li class="t-${esc(u.updateType)}">
         <div><strong>${esc(u.authorName)}</strong>${u.authorRole ? ` <span class="muted small">(${esc(u.authorRole)})</span>` : ''}
           ${staff && !u.visibleToReporter ? '<span class="tag-internal">internal</span>' : ''}</div>
-        <div class="when">${fmtDateTime(u.createdAt)} &middot; ${esc(TYPE_LABEL[u.updateType] || u.updateType)}</div>
+        <div class="when">${fmtDateTime(u.createdAt)} &middot; ${esc(TYPE_LABEL[u.updateType] || u.updateType)}${u.statusLabel ? ` &middot; <span class="badge st-${esc(u.status)}">${esc(u.statusLabel)}</span>` : ''}</div>
         <div class="text">${esc(u.note)}</div>
       </li>`).join('')}</ol>`;
   }
@@ -260,14 +263,41 @@ export async function mountIncidentDetail({ user, root, backHref, backLabel }) {
   }
 
   function statusDialog(d, target) {
+    const isReopen = d.status === 'CLOSED' && target === 'UNDER_REVIEW';
     const [label, cls] = ACTION_LABEL[d.status + '>' + target] || ['Confirm', 'btn-primary'];
-    const noteRequired = target === 'RESOLVED' || (d.status === 'RESOLVED' && target === 'IN_PROGRESS');
+    const noteRequired = isReopen || target === 'RESOLVED' || (d.status === 'RESOLVED' && target === 'IN_PROGRESS');
+    const confirmMessages = {
+      'CLOSED>UNDER_REVIEW': {
+        title: 'Confirm reopen closed incident',
+        message: `Reopen ${d.reference}? Previous status and audit history will be preserved and the report will return to Under Review.`,
+        confirmText: 'Reopen report',
+        danger: false
+      },
+      'RESOLVED>CLOSED': {
+        title: 'Confirm close incident',
+        message: `Mark ${d.reference} as Closed? An administrator can reopen it later if new information emerges.`,
+        confirmText: 'Close incident',
+        danger: false
+      },
+      'RESOLVED>IN_PROGRESS': {
+        title: 'Confirm return for rework',
+        message: `Send ${d.reference} back to In Progress for further investigation?`,
+        confirmText: 'Send back',
+        danger: true
+      },
+      'IN_PROGRESS>RESOLVED': {
+        title: 'Confirm mark resolved',
+        message: `Confirm ${d.reference} has been resolved and is ready for administrator closure?`,
+        confirmText: 'Mark completed',
+        danger: false
+      }
+    };
     const m = openModal(`
       <h2>${esc(label)}</h2>
       <p class="muted">${esc(STATUS[d.status])} &rarr; <strong>${esc(STATUS[target])}</strong></p>
       <form id="st-form" class="stack" novalidate>
-        <div class="field"><label for="st-note">Note ${noteRequired ? '<span class="req">*</span>' : '(optional)'}</label>
-          <textarea class="input" id="st-note" name="note" rows="4" maxlength="2000" placeholder="${noteRequired ? 'Summarise what was done...' : 'Add a note for the history...'}"></textarea>
+        <div class="field"><label for="st-note">${isReopen ? 'Reason for reopening' : 'Note'} ${noteRequired ? '<span class="req">*</span>' : '(optional)'}</label>
+          <textarea class="input" id="st-note" name="note" rows="4" maxlength="2000" placeholder="${isReopen ? 'Explain why this closed report needs to be reopened...' : (noteRequired ? 'Summarise what was done...' : 'Add a note for the history...')}"></textarea>
           <div class="field-error"></div></div>
         <label class="check"><input type="checkbox" name="visible" checked> Show this note to the reporter</label>
         <div class="modal-actions"><button class="btn" type="button" data-close>Cancel</button>
@@ -277,15 +307,24 @@ export async function mountIncidentDetail({ user, root, backHref, backLabel }) {
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const note = form.note.value.trim();
-      if (noteRequired && !note) { form.querySelector('.field-error').textContent = 'A note is required for this change.'; return; }
+      const err = form.querySelector('.field-error');
+      err.textContent = '';
+      if (noteRequired && !note) {
+        err.textContent = isReopen ? 'Please provide a reason to reopen this report.' : 'A note is required for this change.';
+        return;
+      }
+      const confirmCfg = confirmMessages[d.status + '>' + target];
+      if (confirmCfg && !(await confirmDialog(confirmCfg))) return;
       const btn = form.querySelector('button[type=submit]');
       setLoading(btn, true);
       try {
-        const updated = await post(`/api/incidents/${id}/status`, { status: target, note, visibleToReporter: form.visible.checked });
+        const updated = isReopen
+          ? await post(`/api/incidents/${id}/reopen`, { reason: note, visibleToReporter: form.visible.checked })
+          : await post(`/api/incidents/${id}/status`, { status: target, note, visibleToReporter: form.visible.checked });
         m.close();
         render(updated);
-        toast('Status updated to ' + STATUS[target] + '.', 'success');
-      } catch (err) { toast(err.message, 'error'); setLoading(btn, false); }
+        toast(isReopen ? 'Incident reopened and moved to Under Review.' : 'Status updated to ' + STATUS[target] + '.', 'success');
+      } catch (err2) { toast(err2.message, 'error'); setLoading(btn, false); }
     });
   }
 

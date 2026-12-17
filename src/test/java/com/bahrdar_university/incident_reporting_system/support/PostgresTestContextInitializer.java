@@ -27,6 +27,9 @@ public class PostgresTestContextInitializer implements ApplicationContextInitial
     @Override
     public void initialize(ConfigurableApplicationContext ctx) {
         Environment env = ctx.getEnvironment();
+        if ("true".equals(env.getProperty("org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTestContextBootstrapper"))) {
+            return;
+        }
         if (tryConfigureTestcontainers(ctx)) {
             return;
         }
@@ -34,7 +37,13 @@ public class PostgresTestContextInitializer implements ApplicationContextInitial
         String adminUrl = env.getProperty("DB_URL", "jdbc:postgresql://localhost:5432/postgres");
         String baseAdminUrl = adminUrl.replaceFirst("/[^/?]+(\\?.*)?$", "/postgres$1");
         String user = env.getProperty("spring.datasource.username", env.getProperty("DB_USERNAME", "postgres"));
-        String pass = env.getProperty("spring.datasource.password", env.getProperty("DB_PASSWORD", "kassa"));
+        String pass = env.getProperty("spring.datasource.password");
+        if (pass == null || pass.isBlank()) {
+            pass = env.getProperty("DB_PASSWORD", "kassa");
+        }
+        if (pass.isBlank()) {
+            pass = "kassa";
+        }
         ensureLocalTestDatabase(baseAdminUrl, user, pass);
 
         String testUrl = baseAdminUrl.replaceFirst("/postgres(\\?.*)?$", "/" + TEST_DB_NAME + "$1");
@@ -122,7 +131,7 @@ public class PostgresTestContextInitializer implements ApplicationContextInitial
                 return false;
             }
             try (ResultSet staleRs = st.executeQuery(
-                    "SELECT COUNT(*) FROM flyway_schema_history WHERE (version IS NOT NULL AND version <> '1') OR success = false")) {
+                    "SELECT COUNT(*) FROM flyway_schema_history WHERE (version IS NOT NULL AND version NOT IN ('1', '2')) OR success = false")) {
                 return staleRs.next() && staleRs.getInt(1) > 0;
             }
         } catch (Exception ex) {

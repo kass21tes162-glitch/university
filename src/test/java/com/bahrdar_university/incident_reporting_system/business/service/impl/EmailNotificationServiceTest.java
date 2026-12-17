@@ -148,4 +148,29 @@ class EmailNotificationServiceTest {
                 .contains("Your Password Has Been Changed");
         assertThat(tracker.recent(5).getFirst().status()).isEqualTo("SENT");
     }
+
+    @Test
+    void marksWebhookDeliveryFailedOnHtmlOrJsonErrorResponse() {
+        EmailNotificationService.HttpSender htmlSender = (uri, headers, body) ->
+                new EmailNotificationService.HttpResult(200, "<!DOCTYPE html><html><title>Error</title></html>");
+        NotificationDeliveryTracker tracker1 = new NotificationDeliveryTracker();
+        EmailNotificationService htmlSvc = new EmailNotificationService(
+                null, true, "webhook", "kass21tes16.2@gmail.com", "", "",
+                "http://localhost:8081", "my-secret", "https://script.google.com/macros/s/test/exec",
+                htmlSender, new ObjectMapper(), tracker1);
+        htmlSvc.sendIncidentAlert("admin@bdu.edu.et", "Admin", "INC-000032", "[URGENT] Test");
+        assertThat(tracker1.recent(5).getFirst().status()).isEqualTo("FAILED");
+        assertThat(tracker1.recent(5).getFirst().detail()).contains("HTML");
+
+        EmailNotificationService.HttpSender jsonErrSender = (uri, headers, body) ->
+                new EmailNotificationService.HttpResult(200, "{\"ok\":false,\"error\":\"Invalid secret\"}");
+        NotificationDeliveryTracker tracker2 = new NotificationDeliveryTracker();
+        EmailNotificationService jsonSvc = new EmailNotificationService(
+                null, true, "webhook", "kass21tes16.2@gmail.com", "", "",
+                "http://localhost:8081", "wrong-secret", "https://script.google.com/macros/s/test/exec",
+                jsonErrSender, new ObjectMapper(), tracker2);
+        jsonSvc.sendIncidentAlert("admin@bdu.edu.et", "Admin", "INC-000032", "[URGENT] Test");
+        assertThat(tracker2.recent(5).getFirst().status()).isEqualTo("FAILED");
+        assertThat(tracker2.recent(5).getFirst().detail()).contains("Invalid secret");
+    }
 }

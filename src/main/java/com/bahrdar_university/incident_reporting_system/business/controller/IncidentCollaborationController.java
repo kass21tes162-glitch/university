@@ -25,29 +25,29 @@ public class IncidentCollaborationController {
 
     @GetMapping("/comments")
     public List<CommentDto> listComments(@AuthenticationPrincipal UserPrincipal principal,
-                                         @PathVariable UUID incidentId) {
+                                         @PathVariable("incidentId") UUID incidentId) {
         return service.listComments(principal, incidentId);
     }
 
     @PostMapping("/comments")
     public ResponseEntity<CommentDto> addComment(@AuthenticationPrincipal UserPrincipal principal,
-                                                 @PathVariable UUID incidentId,
+                                                 @PathVariable("incidentId") UUID incidentId,
                                                  @Valid @RequestBody CommentRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.addComment(principal, incidentId, request));
     }
 
     @PutMapping("/comments/{commentId}")
     public CommentDto editComment(@AuthenticationPrincipal UserPrincipal principal,
-                                  @PathVariable UUID incidentId,
-                                  @PathVariable UUID commentId,
+                                  @PathVariable("incidentId") UUID incidentId,
+                                  @PathVariable("commentId") UUID commentId,
                                   @Valid @RequestBody CommentRequest request) {
         return service.editComment(principal, incidentId, commentId, request);
     }
 
     @DeleteMapping("/comments/{commentId}")
     public ResponseEntity<Void> deleteComment(@AuthenticationPrincipal UserPrincipal principal,
-                                              @PathVariable UUID incidentId,
-                                              @PathVariable UUID commentId) {
+                                              @PathVariable("incidentId") UUID incidentId,
+                                              @PathVariable("commentId") UUID commentId) {
         service.deleteComment(principal, incidentId, commentId);
         return ResponseEntity.noContent().build();
     }
@@ -57,14 +57,14 @@ public class IncidentCollaborationController {
     @GetMapping("/evidence")
     @PreAuthorize("hasAnyRole('OFFICER','ADMIN')")
     public List<EvidenceNoteDto> listEvidence(@AuthenticationPrincipal UserPrincipal principal,
-                                              @PathVariable UUID incidentId) {
+                                              @PathVariable("incidentId") UUID incidentId) {
         return service.listEvidence(principal, incidentId);
     }
 
     @PostMapping("/evidence")
     @PreAuthorize("hasAnyRole('OFFICER','ADMIN')")
     public ResponseEntity<EvidenceNoteDto> addEvidence(@AuthenticationPrincipal UserPrincipal principal,
-                                                       @PathVariable UUID incidentId,
+                                                       @PathVariable("incidentId") UUID incidentId,
                                                        @Valid @RequestBody EvidenceNoteRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.addEvidence(principal, incidentId, request));
     }
@@ -72,8 +72,8 @@ public class IncidentCollaborationController {
     @PostMapping("/evidence/{evidenceId}/verify")
     @PreAuthorize("hasRole('ADMIN')")
     public EvidenceNoteDto verifyEvidence(@AuthenticationPrincipal UserPrincipal principal,
-                                          @PathVariable UUID incidentId,
-                                          @PathVariable UUID evidenceId) {
+                                          @PathVariable("incidentId") UUID incidentId,
+                                          @PathVariable("evidenceId") UUID evidenceId) {
         return service.verifyEvidence(principal, incidentId, evidenceId);
     }
 
@@ -82,14 +82,14 @@ public class IncidentCollaborationController {
     @GetMapping("/escalations")
     @PreAuthorize("hasAnyRole('OFFICER','ADMIN')")
     public List<EscalationDto> listEscalations(@AuthenticationPrincipal UserPrincipal principal,
-                                               @PathVariable UUID incidentId) {
+                                               @PathVariable("incidentId") UUID incidentId) {
         return service.listEscalations(principal, incidentId);
     }
 
     @PostMapping("/escalations")
     @PreAuthorize("hasAnyRole('OFFICER','ADMIN')")
     public ResponseEntity<EscalationDto> escalate(@AuthenticationPrincipal UserPrincipal principal,
-                                                  @PathVariable UUID incidentId,
+                                                  @PathVariable("incidentId") UUID incidentId,
                                                   @Valid @RequestBody EscalationRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.escalate(principal, incidentId, request));
     }
@@ -97,8 +97,8 @@ public class IncidentCollaborationController {
     @PostMapping("/escalations/{escalationId}/acknowledge")
     @PreAuthorize("hasRole('ADMIN')")
     public EscalationDto acknowledgeEscalation(@AuthenticationPrincipal UserPrincipal principal,
-                                               @PathVariable UUID incidentId,
-                                               @PathVariable UUID escalationId) {
+                                               @PathVariable("incidentId") UUID incidentId,
+                                               @PathVariable("escalationId") UUID escalationId) {
         return service.acknowledgeEscalation(principal, incidentId, escalationId);
     }
 
@@ -106,14 +106,14 @@ public class IncidentCollaborationController {
 
     @GetMapping("/feedback")
     public FeedbackDto getFeedback(@AuthenticationPrincipal UserPrincipal principal,
-                                   @PathVariable UUID incidentId) {
+                                   @PathVariable("incidentId") UUID incidentId) {
         return service.getFeedback(principal, incidentId);
     }
 
     @PostMapping("/feedback")
     @PreAuthorize("hasRole('USER')")
     public ResponseEntity<FeedbackDto> submitFeedback(@AuthenticationPrincipal UserPrincipal principal,
-                                                      @PathVariable UUID incidentId,
+                                                      @PathVariable("incidentId") UUID incidentId,
                                                       @Valid @RequestBody FeedbackRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.submitFeedback(principal, incidentId, request));
     }
@@ -122,13 +122,13 @@ public class IncidentCollaborationController {
 
     @GetMapping("/witnesses")
     public List<WitnessDto> listWitnesses(@AuthenticationPrincipal UserPrincipal principal,
-                                          @PathVariable UUID incidentId) {
+                                          @PathVariable("incidentId") UUID incidentId) {
         return service.listWitnesses(principal, incidentId);
     }
 
     @PostMapping("/witnesses")
     public ResponseEntity<WitnessDto> addWitness(@AuthenticationPrincipal UserPrincipal principal,
-                                                 @PathVariable UUID incidentId,
+                                                 @PathVariable("incidentId") UUID incidentId,
                                                  @Valid @RequestBody WitnessRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.addWitness(principal, incidentId, request));
     }
@@ -136,8 +136,8 @@ public class IncidentCollaborationController {
     @PutMapping("/witnesses/{witnessId}")
     @PreAuthorize("hasAnyRole('OFFICER','ADMIN')")
     public WitnessDto updateWitness(@AuthenticationPrincipal UserPrincipal principal,
-                                    @PathVariable UUID incidentId,
-                                    @PathVariable UUID witnessId,
+                                    @PathVariable("incidentId") UUID incidentId,
+                                    @PathVariable("witnessId") UUID witnessId,
                                     @Valid @RequestBody WitnessRequest request) {
         return service.updateWitness(principal, incidentId, witnessId, request);
     }

@@ -25,10 +25,10 @@ public interface IncidentRepository extends JpaRepository<Incident, Long>, JpaSp
     @EntityGraph(attributePaths = {"category", "reporter", "assignedOfficer"})
     List<Incident> findAll(Specification<Incident> spec, org.springframework.data.domain.Sort sort);
 
-    @Query("select i from Incident i join fetch i.category join fetch i.reporter left join fetch i.assignedOfficer where i.id = :id")
+    @Query("select i from Incident i join fetch i.category left join fetch i.reporter left join fetch i.assignedOfficer where i.id = :id")
     Optional<Incident> findWithDetailsById(@Param("id") Long id);
 
-    @Query("select i from Incident i join fetch i.category join fetch i.reporter left join fetch i.assignedOfficer where i.publicId = :publicId")
+    @Query("select i from Incident i join fetch i.category left join fetch i.reporter left join fetch i.assignedOfficer where i.publicId = :publicId")
     Optional<Incident> findWithDetailsByPublicId(@Param("publicId") UUID publicId);
 
     long countByCategoryId(Long categoryId);

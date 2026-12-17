@@ -4,6 +4,7 @@ import com.bahrdar_university.incident_reporting_system.business.dto.ResponderOp
 import com.bahrdar_university.incident_reporting_system.business.entity.CampusLocation;
 import com.bahrdar_university.incident_reporting_system.business.entity.SafetyAnnouncement;
 import com.bahrdar_university.incident_reporting_system.business.entity.User;
+import com.bahrdar_university.incident_reporting_system.business.enums.Role;
 import com.bahrdar_university.incident_reporting_system.business.exception.ApiException;
 import com.bahrdar_university.incident_reporting_system.business.repository.CampusLocationRepository;
 import com.bahrdar_university.incident_reporting_system.business.repository.SafetyAnnouncementRepository;
@@ -32,10 +33,10 @@ public class SafetyAnnouncementService implements ISafetyAnnouncementService {
     @Override
     @Transactional(readOnly = true)
     public List<AnnouncementDto> visibleFor(UserPrincipal principal) {
-        User viewer = currentUser.load(principal);
+        Role viewerRole = principal != null ? currentUser.load(principal).getRole() : null;
         LocalDateTime now = LocalDateTime.now();
         return announcements.findActiveWithDetails().stream()
-                .filter(a -> a.isCurrentlyVisible(now, viewer.getRole()))
+                .filter(a -> a.isCurrentlyVisible(now, viewerRole))
                 .map(AnnouncementDto::from)
                 .toList();
     }
@@ -70,10 +71,12 @@ public class SafetyAnnouncementService implements ISafetyAnnouncementService {
     public AnnouncementDto update(UserPrincipal principal, UUID id, AnnouncementRequest req) {
         User admin = currentUser.load(principal);
         AccessPolicy.requireAdmin(admin, "Only administrators can update safety announcements.");
-        validateExpiry(req.expiresAt());
 
         SafetyAnnouncement ann = announcements.findByPublicId(id)
                 .orElseThrow(() -> ApiException.notFound("Announcement not found."));
+        if (req.expiresAt() != null && !req.expiresAt().equals(ann.getExpiresAt())) {
+            validateExpiry(req.expiresAt());
+        }
         applyFields(ann, req);
         if (req.active() != null) {
             ann.setActive(req.active());

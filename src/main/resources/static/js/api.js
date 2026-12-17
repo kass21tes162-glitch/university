@@ -59,7 +59,7 @@ export async function request(path, { method = 'GET', json, form, body, headers 
     await fetch('/api/auth/csrf', { credentials: 'same-origin' });
     return request(path, { method, json, form, body, headers, blob, retry: false });
   }
-  const publicPage = ['/', '/index.html', '/login.html', '/register.html', '/forgot-password.html'].includes(window.location.pathname);
+  const publicPage = ['/', '/index.html', '/login.html', '/register.html', '/forgot-password.html', '/user/submit-incident.html'].includes(window.location.pathname);
   if (res.status === 401 && !AUTH_PATHS.includes(path) && !publicPage) {
     window.location.href = '/login.html?expired=1';
     throw new ApiError(401, message);
@@ -80,6 +80,18 @@ export function query(params) {
   });
   const s = q.toString();
   return s ? '?' + s : '';
+}
+
+export async function downloadFile(path, filename) {
+  const blob = await request(path, { blob: true });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
 export async function login(email, password) {

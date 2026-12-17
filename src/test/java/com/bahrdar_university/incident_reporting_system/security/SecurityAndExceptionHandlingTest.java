@@ -3,6 +3,7 @@ package com.bahrdar_university.incident_reporting_system.security;
 import com.bahrdar_university.incident_reporting_system.business.controller.AdminUserController;
 import com.bahrdar_university.incident_reporting_system.business.controller.CategoryController;
 import com.bahrdar_university.incident_reporting_system.business.controller.IncidentController;
+import com.bahrdar_university.incident_reporting_system.business.dto.IncidentDtos.AnonymousReportResponse;
 import com.bahrdar_university.incident_reporting_system.business.dto.PageResponse;
 import com.bahrdar_university.incident_reporting_system.business.dto.UserDtos.UserDto;
 import com.bahrdar_university.incident_reporting_system.business.enums.AccountStatus;
@@ -36,6 +37,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -277,5 +279,42 @@ class SecurityAndExceptionHandlingTest {
                         .param("password", "Correct1"))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.status").value(429));
+    }
+
+    @Test
+    void anonymousIncidentEndpointAndPhoneValidationWorkProperly() throws Exception {
+        when(categoryService.list(false)).thenReturn(List.of());
+        mockMvc.perform(get("/api/categories"))
+                .andExpect(status().isOk());
+
+        when(incidentService.createAnonymous(any(), any())).thenReturn(new AnonymousReportResponse(
+                UUID.randomUUID(), "INC-000200", "Facility damage", "Main Library",
+                java.time.LocalDateTime.now(), "SUBMITTED", "Submitted", false, true, java.time.LocalDateTime.now()));
+        mockMvc.perform(multipart("/api/incidents/anonymous")
+                        .param("categoryId", "1")
+                        .param("location", "Main Library")
+                        .param("incidentDatetime", "2026-12-15T10:00")
+                        .param("description", "Broken window near reading room")
+                        .with(csrf()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.reference").value("INC-000200"))
+                .andExpect(jsonPath("$.anonymous").value(true));
+
+        // Authenticated incident endpoint still rejects unauthenticated callers
+        mockMvc.perform(multipart("/api/incidents")
+                        .param("categoryId", "1")
+                        .param("location", "Main Library")
+                        .param("incidentDatetime", "2026-12-15T10:00")
+                        .param("description", "Broken window near reading room")
+                        .with(csrf()))
+                .andExpect(status().isUnauthorized());
+
+        // Phone numbers over 12 digits are rejected with 400 validation error
+        mockMvc.perform(post("/api/auth/register")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"job\":\"STUDENT\",\"email\":\"longphone@bdu.edu.et\",\"password\":\"Password1\",\"phone\":\"1234567890123\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.phone").value("Phone number must not exceed 12 digits."));
     }
 }

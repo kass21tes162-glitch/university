@@ -9,6 +9,7 @@ import com.bahrdar_university.incident_reporting_system.business.enums.Job;
 import com.bahrdar_university.incident_reporting_system.business.enums.Role;
 import com.bahrdar_university.incident_reporting_system.business.entity.User;
 import com.bahrdar_university.incident_reporting_system.business.exception.ApiException;
+import com.bahrdar_university.incident_reporting_system.business.validation.PhoneValidator;
 import com.bahrdar_university.incident_reporting_system.business.repository.IncidentRepository;
 import com.bahrdar_university.incident_reporting_system.business.repository.PasswordResetTokenRepository;
 import com.bahrdar_university.incident_reporting_system.business.repository.UserRepository;
@@ -152,8 +153,10 @@ public class UserService implements IUserService {
             }
             target.setRole(r.role());
         }
+        String cleanPhone = blankToNull(r.phone());
+        PhoneValidator.validateOrThrow(cleanPhone);
         target.setFullName(r.fullName().trim());
-        target.setPhone(blankToNull(r.phone()));
+        target.setPhone(cleanPhone);
         User saved = users.save(target);
         recordAudit(null, "USER_UPDATED", saved, "Updated user " + saved.getEmail() + " role=" + saved.getRole().name());
         return UserDto.from(saved);
@@ -206,8 +209,10 @@ public class UserService implements IUserService {
     @Transactional
     public UserDto updateProfile(UserPrincipal principal, ProfileUpdateRequest r) {
         User u = currentUser.load(principal);
+        String cleanPhone = blankToNull(r.phone());
+        PhoneValidator.validateOrThrow(cleanPhone);
         u.setFullName(r.fullName().trim());
-        u.setPhone(blankToNull(r.phone()));
+        u.setPhone(cleanPhone);
         return UserDto.from(users.save(u));
     }
 
@@ -326,6 +331,8 @@ public class UserService implements IUserService {
         if (users.existsByEmailIgnoreCase(normalized)) {
             throw ApiException.conflict("An account with this email already exists.");
         }
+        String cleanPhone = blankToNull(phone);
+        PhoneValidator.validateOrThrow(cleanPhone);
         User u = new User();
         u.setFullName(fullName.trim());
         u.setEmail(normalized);
@@ -333,7 +340,7 @@ public class UserService implements IUserService {
         u.setRole(role);
         u.setJob(job == null ? Job.OTHER : job);
         u.setAccountStatus(AccountStatus.ACTIVE);
-        u.setPhone(blankToNull(phone));
+        u.setPhone(cleanPhone);
         User saved = users.save(u);
         recordAudit(saved, "USER_CREATED", saved, "Created account " + saved.getEmail() + " role=" + role.name()
                 + " job=" + saved.getJob().name());

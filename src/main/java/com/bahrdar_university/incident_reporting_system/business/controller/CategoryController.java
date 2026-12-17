@@ -24,7 +24,7 @@ public class CategoryController {
 
     @GetMapping("/api/categories")
     public List<CategoryDto> list(@AuthenticationPrincipal UserPrincipal principal,
-                                  @RequestParam(defaultValue = "false") boolean includeInactive) {
+                                  @RequestParam(name = "includeInactive", defaultValue = "false") boolean includeInactive) {
         boolean admin = principal != null && principal.getRole().name().equals("ADMIN");
         return categoryService.list(includeInactive && admin);
     }
@@ -43,13 +43,13 @@ public class CategoryController {
 
     @PutMapping("/api/admin/categories/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    public CategoryDto update(@PathVariable Long id, @Valid @RequestBody CategoryRequest request) {
+    public CategoryDto update(@PathVariable("id") Long id, @Valid @RequestBody CategoryRequest request) {
         return categoryService.update(id, request);
     }
 
     @DeleteMapping("/api/admin/categories/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Void> delete(@PathVariable Long id) {
+    public ResponseEntity<Void> delete(@PathVariable("id") Long id) {
         categoryService.delete(id);
         return ResponseEntity.noContent().build();
     }

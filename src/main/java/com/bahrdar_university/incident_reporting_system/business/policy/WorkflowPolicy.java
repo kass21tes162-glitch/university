@@ -18,6 +18,7 @@ public final class WorkflowPolicy {
         Map<IncidentStatus, Set<IncidentStatus>> admin = new EnumMap<>(IncidentStatus.class);
         admin.put(SUBMITTED, EnumSet.of(UNDER_REVIEW));
         admin.put(RESOLVED, EnumSet.of(CLOSED, IN_PROGRESS));
+        admin.put(CLOSED, EnumSet.of(UNDER_REVIEW));
         RULES.put(Role.ADMIN, admin);
 
         Map<IncidentStatus, Set<IncidentStatus>> officer = new EnumMap<>(IncidentStatus.class);
@@ -56,8 +57,8 @@ public final class WorkflowPolicy {
         return status != CLOSED;
     }
 
-    /** A summary note is mandatory when work is declared finished or sent back for rework. */
+    /** A summary note is mandatory when work is declared finished, sent back for rework, or reopened. */
     public static boolean noteRequired(IncidentStatus from, IncidentStatus to) {
-        return to == RESOLVED || (from == RESOLVED && to == IN_PROGRESS);
+        return from == CLOSED || to == RESOLVED || (from == RESOLVED && to == IN_PROGRESS);
     }
 }

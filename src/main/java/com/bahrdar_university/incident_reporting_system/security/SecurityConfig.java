@@ -141,6 +141,14 @@ public class SecurityConfig {
                                 "/officer/**",
                                 "/admin/**"
                         ).permitAll()
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/categories",
+                                "/api/campus-locations",
+                                "/api/campus-locations/nearest",
+                                "/api/emergency-contacts",
+                                "/api/announcements"
+                        ).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/incidents/anonymous").permitAll()
                         .requestMatchers(
                                 "/api/auth/csrf",
                                 "/api/auth/register",
@@ -201,6 +209,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
                 .addFilterBefore(loginRateLimitFilter(rateLimiter, mapper), UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(anonymousReportRateLimitFilter(mapper), UsernamePasswordAuthenticationFilter.class)
                 .addFilterAfter(new ActiveAccountFilter(users, mapper), UsernamePasswordAuthenticationFilter.class)
                 .addFilterAfter(csrfCookieFilter(), org.springframework.security.web.csrf.CsrfFilter.class);
         return http.build();
@@ -224,6 +233,31 @@ public class SecurityConfig {
                                 "Too many failed login attempts. Try again in " + mins + " minute(s).");
                         return;
                     }
+                }
+                chain.doFilter(request, response);
+            }
+        };
+    }
+
+    private static OncePerRequestFilter anonymousReportRateLimitFilter(ObjectMapper mapper) {
+        var anonMatcher = new org.springframework.security.web.util.matcher.AntPathRequestMatcher("/api/incidents/anonymous", "POST");
+        LoginRateLimiter anonLimiter = new LoginRateLimiter(10, Duration.ofMinutes(15));
+        return new OncePerRequestFilter() {
+            @Override
+            protected void doFilterInternal(jakarta.servlet.http.HttpServletRequest request,
+                                            jakarta.servlet.http.HttpServletResponse response,
+                                            jakarta.servlet.FilterChain chain)
+                    throws java.io.IOException, jakarta.servlet.ServletException {
+                if (anonMatcher.matches(request)) {
+                    long waitSec = anonLimiter.retryAfterSeconds(request, "anon");
+                    if (waitSec > 0) {
+                        response.setHeader("Retry-After", String.valueOf(waitSec));
+                        long mins = Math.max(1, (waitSec + 59) / 60);
+                        JsonResponses.error(response, mapper, HttpStatus.TOO_MANY_REQUESTS.value(),
+                                "Too many anonymous reports submitted from this network. Try again in " + mins + " minute(s).");
+                        return;
+                    }
+                    anonLimiter.recordFailure(request, "anon");
                 }
                 chain.doFilter(request, response);
             }

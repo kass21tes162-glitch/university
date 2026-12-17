@@ -1,7 +1,10 @@
 import { startPage } from '../page.js';
 import { get, put } from '../api.js';
 import { icon } from '../icons.js';
-import { esc, fmtDate, toast, setLoading, clearErrors, showFieldErrors, alertBox, initials, initPasswordToggles } from '../ui.js';
+import {
+  esc, fmtDate, toast, setLoading, clearErrors, showFieldErrors, alertBox, initials, initPasswordToggles,
+  enforcePhoneInput, validatePhone
+} from '../ui.js';
 
 startPage({ title: 'My Profile', roles: ['USER', 'OFFICER', 'ADMIN'] }, async (user, root) => {
   const me = await get('/api/profile');
@@ -27,8 +30,12 @@ startPage({ title: 'My Profile', roles: ['USER', 'OFFICER', 'ADMIN'] }, async (u
   initPasswordToggles(root);
 
   const pf = root.querySelector('#p-form');
+  enforcePhoneInput(pf.phone);
   pf.addEventListener('submit', async (e) => {
     e.preventDefault(); clearErrors(pf);
+    root.querySelector('#p-msg').innerHTML = '';
+    const phoneErr = validatePhone(pf.phone.value);
+    if (phoneErr) { showFieldErrors(pf, { phone: phoneErr }); return; }
     const btn = pf.querySelector('button[type=submit]'); setLoading(btn, true);
     try { await put('/api/profile', { fullName: pf.fullName.value, phone: pf.phone.value }); toast('Profile saved.', 'success'); setTimeout(() => window.location.reload(), 600); }
     catch (err) { if (!showFieldErrors(pf, err.errors)) root.querySelector('#p-msg').innerHTML = alertBox('error', err.message); setLoading(btn, false); }

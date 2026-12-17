@@ -28,6 +28,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -221,5 +222,170 @@ class IncidentServiceTest {
         assertThat(reviewed.status()).isEqualTo("UNDER_REVIEW");
         verify(notifications).notifyAdmins(eq(holder[0]), eq(1L), contains("Under Review"));
         verify(notifications).notifyUrgentIncidentSms(eq(holder[0]), eq(1L), eq(true), contains("Submitted -> Under Review"));
+    }
+
+    @Test
+    void adminChangingPriorityToHighOrCriticalNotifiesOfficerAndStudentByEmailAndSms() {
+        User admin = user(1L, Role.ADMIN);
+        User officer = user(2L, Role.OFFICER);
+        User student = user(10L, Role.USER);
+
+        Incident incident = new Incident();
+        incident.setId(91L);
+        incident.setReporter(student);
+        incident.setAssignedOfficer(officer);
+        incident.setCategory(category(1L));
+        incident.setLocation("Main Gate");
+        incident.setIncidentDatetime(LocalDateTime.now().minusMinutes(20));
+        incident.setDescription("Suspicious package near main gate");
+        incident.setPriority(Priority.MEDIUM);
+        incident.setStatus(IncidentStatus.ASSIGNED);
+
+        UserPrincipal adminPrincipal = new UserPrincipal(admin);
+        when(users.findById(1L)).thenReturn(Optional.of(admin));
+        when(incidents.findWithDetailsByPublicId(incident.getPublicId())).thenReturn(Optional.of(incident));
+        when(incidents.save(incident)).thenReturn(incident);
+        when(images.findByIncidentIdOrderByIdAsc(91L)).thenReturn(List.of());
+        when(updates.findByIncidentIdOrderByCreatedAtAscIdAsc(91L)).thenReturn(List.of());
+        when(assignments.findByIncidentIdOrderByAssignedAtDescIdDesc(91L)).thenReturn(List.of());
+
+        Detail high = service.setPriority(adminPrincipal, incident.getPublicId(), Priority.HIGH);
+        assertThat(high.priority()).isEqualTo("HIGH");
+        verify(notifications).notifyUser(eq(officer), eq(incident), contains("[URGENT] Priority of INC-000091"));
+        verify(notifications).notifyUser(eq(student), eq(incident), contains("[URGENT] Your report INC-000091"));
+        verify(notifications).notifyAdmins(eq(incident), eq(1L), contains("[URGENT] Priority of INC-000091"));
+        verify(notifications).notifyUrgentIncidentSms(eq(incident), eq(1L), eq(true), contains("High priority"));
+
+        Detail critical = service.setPriority(adminPrincipal, incident.getPublicId(), Priority.CRITICAL);
+        assertThat(critical.priority()).isEqualTo("CRITICAL");
+        verify(notifications).notifyUser(eq(officer), eq(incident), contains("Critical"));
+        verify(notifications).notifyUser(eq(student), eq(incident), contains("Critical priority"));
+        verify(notifications).notifyUrgentIncidentSms(eq(incident), eq(1L), eq(true), contains("Critical priority"));
+    }
+
+    @Test
+    void adminChangingPriorityToLowDoesNotSendUrgentSmsOrStudentAlert() {
+        User admin = user(1L, Role.ADMIN);
+        User officer = user(2L, Role.OFFICER);
+        User student = user(10L, Role.USER);
+
+        Incident incident = new Incident();
+        incident.setId(92L);
+        incident.setReporter(student);
+        incident.setAssignedOfficer(officer);
+        incident.setCategory(category(1L));
+        incident.setLocation("Dorm 2");
+        incident.setIncidentDatetime(LocalDateTime.now().minusHours(1));
+        incident.setDescription("Minor door hinge squeak");
+        incident.setPriority(Priority.MEDIUM);
+        incident.setStatus(IncidentStatus.ASSIGNED);
+
+        UserPrincipal adminPrincipal = new UserPrincipal(admin);
+        when(users.findById(1L)).thenReturn(Optional.of(admin));
+        when(incidents.findWithDetailsByPublicId(incident.getPublicId())).thenReturn(Optional.of(incident));
+        when(incidents.save(incident)).thenReturn(incident);
+        when(images.findByIncidentIdOrderByIdAsc(92L)).thenReturn(List.of());
+        when(updates.findByIncidentIdOrderByCreatedAtAscIdAsc(92L)).thenReturn(List.of());
+        when(assignments.findByIncidentIdOrderByAssignedAtDescIdDesc(92L)).thenReturn(List.of());
+
+        Detail low = service.setPriority(adminPrincipal, incident.getPublicId(), Priority.LOW);
+        assertThat(low.priority()).isEqualTo("LOW");
+        verify(notifications).notifyUser(eq(officer), eq(incident), eq("Priority of INC-000092 at Dorm 2 is now Low."));
+        verify(notifications, never()).notifyUser(eq(student), any(), any());
+        verify(notifications, never()).notifyUrgentIncidentSms(any(), any(), anyBoolean(), any());
+    }
+
+    @Test
+    void anonymousIncidentSubmissionWorksWithoutReporterAndHidesIdentity() {
+        User admin = user(1L, Role.ADMIN);
+        UserPrincipal adminPrincipal = new UserPrincipal(admin);
+        when(categories.findById(1L)).thenReturn(Optional.of(category(1L)));
+        when(storage.validate(null)).thenReturn(List.of());
+        Incident[] savedHolder = new Incident[1];
+        when(incidents.save(any(Incident.class))).thenAnswer(inv -> {
+            Incident i = inv.getArgument(0);
+            i.setId(105L);
+            i.setCreatedAt(LocalDateTime.of(2026, 12, 15, 22, 30));
+            savedHolder[0] = i;
+            return i;
+        });
+
+        AnonymousReportResponse res = service.createAnonymous(new CreateRequest(
+                1L, "Main Gate", LocalDateTime.now().minusMinutes(10),
+                "Suspicious unattended bag near gate", 11.5960, 37.3942, true, true), null);
+
+        assertThat(res.reference()).isEqualTo("INC-000105");
+        assertThat(res.anonymous()).isTrue();
+        assertThat(res.urgent()).isTrue();
+        assertThat(savedHolder[0].getReporter()).isNull();
+        assertThat(savedHolder[0].isAnonymous()).isTrue();
+        verify(notifications, never()).notifyUser(any(), any(), any());
+        verify(notifications).notifyAdmins(eq(savedHolder[0]), isNull(), contains("anonymous"));
+        verify(notifications).notifyUrgentIncidentSms(eq(savedHolder[0]), isNull(), eq(false), contains("INC-000105"));
+
+        when(users.findById(1L)).thenReturn(Optional.of(admin));
+        when(incidents.findWithDetailsByPublicId(savedHolder[0].getPublicId())).thenReturn(Optional.of(savedHolder[0]));
+        when(images.findByIncidentIdOrderByIdAsc(105L)).thenReturn(List.of());
+        when(updates.findByIncidentIdOrderByCreatedAtAscIdAsc(105L)).thenReturn(List.of());
+        when(assignments.findByIncidentIdOrderByAssignedAtDescIdDesc(105L)).thenReturn(List.of());
+
+        Detail adminView = service.get(adminPrincipal, savedHolder[0].getPublicId());
+        assertThat(adminView.anonymous()).isTrue();
+        assertThat(adminView.reporter()).isNull();
+    }
+
+    @Test
+    void adminCanReopenClosedIncidentWithReasonWhilePreservingHistoryAndOfficerCannot() {
+        User admin = user(1L, Role.ADMIN);
+        User officer = user(2L, Role.OFFICER);
+        User student = user(10L, Role.USER);
+
+        Incident incident = new Incident();
+        incident.setId(205L);
+        incident.setReporter(student);
+        incident.setAssignedOfficer(officer);
+        incident.setCategory(category(1L));
+        incident.setLocation("Main Gate");
+        incident.setIncidentDatetime(LocalDateTime.now().minusDays(3));
+        incident.setDescription("Broken turnstile access gate");
+        incident.setStatus(IncidentStatus.CLOSED);
+        incident.setClosedAt(LocalDateTime.now().minusDays(1));
+
+        IncidentUpdate previousClosure = new IncidentUpdate(
+                incident, admin, UpdateType.STATUS_CHANGE,
+                IncidentStatus.CLOSED, "Status changed from Resolved to Closed.", true);
+
+        UserPrincipal officerPrincipal = new UserPrincipal(officer);
+        when(users.findById(2L)).thenReturn(Optional.of(officer));
+        assertThatThrownBy(() -> service.reopen(officerPrincipal, incident.getPublicId(),
+                new ReopenRequest("Trying to reopen as officer", true)))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("Only administrators can reopen a closed report.");
+
+        UserPrincipal adminPrincipal = new UserPrincipal(admin);
+        when(users.findById(1L)).thenReturn(Optional.of(admin));
+        when(incidents.findWithDetailsByPublicId(incident.getPublicId())).thenReturn(Optional.of(incident));
+
+        assertThatThrownBy(() -> service.reopen(adminPrincipal, incident.getPublicId(),
+                new ReopenRequest("   ", true)))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("Please provide a reason for reopening this closed report.");
+
+        when(incidents.save(incident)).thenReturn(incident);
+        when(images.findByIncidentIdOrderByIdAsc(205L)).thenReturn(List.of());
+        when(assignments.findByIncidentIdOrderByAssignedAtDescIdDesc(205L)).thenReturn(List.of());
+        when(updates.findByIncidentIdOrderByCreatedAtAscIdAsc(205L)).thenReturn(List.of(previousClosure));
+
+        Detail reopened = service.reopen(adminPrincipal, incident.getPublicId(),
+                new ReopenRequest("New CCTV evidence submitted by security office", true));
+
+        assertThat(reopened.status()).isEqualTo("UNDER_REVIEW");
+        assertThat(reopened.closedAt()).isNull();
+        assertThat(reopened.updates()).hasSize(1);
+        assertThat(reopened.actions().canAssign()).isTrue();
+        verify(updates, never()).delete(any());
+        verify(updates, org.mockito.Mockito.times(2)).save(any(IncidentUpdate.class));
+        verify(notifications).notifyUser(eq(student), eq(incident), contains("reopened"));
+        verify(notifications).notifyUser(eq(officer), eq(incident), contains("reopened"));
     }
 }

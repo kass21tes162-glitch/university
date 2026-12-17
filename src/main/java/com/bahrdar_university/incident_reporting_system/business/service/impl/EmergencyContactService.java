@@ -4,6 +4,7 @@ import com.bahrdar_university.incident_reporting_system.business.dto.EmergencyCo
 import com.bahrdar_university.incident_reporting_system.business.entity.EmergencyContact;
 import com.bahrdar_university.incident_reporting_system.business.entity.User;
 import com.bahrdar_university.incident_reporting_system.business.exception.ApiException;
+import com.bahrdar_university.incident_reporting_system.business.validation.PhoneValidator;
 import com.bahrdar_university.incident_reporting_system.business.repository.EmergencyContactRepository;
 import com.bahrdar_university.incident_reporting_system.business.service.interfaces.IAuditLogService;
 import com.bahrdar_university.incident_reporting_system.business.service.interfaces.IEmergencyContactService;
@@ -80,10 +81,14 @@ public class EmergencyContactService implements IEmergencyContactService {
     }
 
     private static void applyFields(EmergencyContact c, EmergencyContactRequest req) {
+        String phone = req.phone().trim();
+        String alt = clean(req.alternatePhone());
+        PhoneValidator.validateOrThrow(phone);
+        PhoneValidator.validateOrThrow(alt);
         c.setName(req.name().trim());
         c.setDepartment(req.department().trim());
-        c.setPhone(req.phone().trim());
-        c.setAlternatePhone(clean(req.alternatePhone()));
+        c.setPhone(phone);
+        c.setAlternatePhone(alt);
         c.setEmail(clean(req.email()));
         c.setAvailableHours(clean(req.availableHours()));
         c.setPriorityOrder(req.priorityOrder() == null ? 0 : req.priorityOrder());

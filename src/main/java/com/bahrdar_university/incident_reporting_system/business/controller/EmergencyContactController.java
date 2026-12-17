@@ -22,7 +22,7 @@ public class EmergencyContactController {
 
     @GetMapping("/api/emergency-contacts")
     public List<EmergencyContactDto> list(@AuthenticationPrincipal UserPrincipal principal,
-                                          @RequestParam(defaultValue = "false") boolean includeInactive) {
+                                          @RequestParam(name = "includeInactive", defaultValue = "false") boolean includeInactive) {
         boolean admin = principal != null && principal.getRole().name().equals("ADMIN");
         return service.list(includeInactive && admin);
     }
@@ -43,14 +43,14 @@ public class EmergencyContactController {
     @PutMapping("/api/admin/emergency-contacts/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public EmergencyContactDto update(@AuthenticationPrincipal UserPrincipal principal,
-                                      @PathVariable UUID id,
+                                      @PathVariable("id") UUID id,
                                       @Valid @RequestBody EmergencyContactRequest request) {
         return service.update(principal, id, request);
     }
 
     @DeleteMapping("/api/admin/emergency-contacts/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Void> delete(@AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID id) {
+    public ResponseEntity<Void> delete(@AuthenticationPrincipal UserPrincipal principal, @PathVariable("id") UUID id) {
         service.delete(principal, id);
         return ResponseEntity.noContent().build();
     }

@@ -1,7 +1,7 @@
 // Incident collaboration panels: Comments, Witnesses, Evidence Notes, Escalations, Feedback, and SLA Status.
 import { get, post, put, del } from './api.js';
 import { icon } from './icons.js';
-import { esc, fmtDateTime, toast, setLoading, PRIORITY } from './ui.js';
+import { esc, fmtDateTime, toast, setLoading, PRIORITY, enforcePhoneInput, validatePhone } from './ui.js';
 
 const EVIDENCE_TYPES = [
   ['CCTV', 'CCTV Footage'],
@@ -119,7 +119,7 @@ export function mountIncidentCollab({ root, incident, user }) {
             <form id="witness-form" class="form-grid mt-2" novalidate>
               <div class="field"><input class="input" name="fullName" maxlength="120" placeholder="Witness full name *"></div>
               <div class="field"><input class="input" name="affiliation" maxlength="80" placeholder="Role (Student / Staff)"></div>
-              <div class="field"><input class="input" name="phone" maxlength="30" placeholder="Phone (optional)"></div>
+              <div class="field"><input class="input" name="phone" maxlength="30" placeholder="Phone (optional, max 12 digits)"><div class="field-error"></div></div>
               <div class="field"><input class="input" name="email" maxlength="150" placeholder="Email (optional)"></div>
               <div class="field full"><input class="input" name="statement" maxlength="2000" placeholder="Short statement or observation (optional)"></div>
               <div class="full row end"><button class="btn btn-sm" type="submit">${icon('plus')}Add witness</button></div>
@@ -139,9 +139,19 @@ export function mountIncidentCollab({ root, incident, user }) {
       }));
       const form = box.querySelector('#witness-form');
       if (form) {
+        enforcePhoneInput(form.phone);
         form.addEventListener('submit', async (e) => {
           e.preventDefault();
           if (!form.fullName.value.trim()) { toast('Witness name is required.', 'error'); return; }
+          const phoneErr = validatePhone(form.phone.value);
+          if (phoneErr) {
+            const field = form.phone.closest('.field');
+            field?.classList.add('invalid');
+            const errEl = field?.querySelector('.field-error');
+            if (errEl) errEl.textContent = phoneErr;
+            toast(phoneErr, 'error');
+            return;
+          }
           const btn = form.querySelector('button[type=submit]');
           setLoading(btn, true);
           try {

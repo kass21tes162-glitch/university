@@ -192,12 +192,13 @@
       </a>
       <nav class="home-links" aria-label="Home navigation">
         <a href="#features">Features</a>
+        <a href="#announcements">Announcements</a>
+        <a href="#emergency-contacts">Emergency Contacts</a>
         <a href="#workflow">How it works</a>
-        <a href="#campus">BiT Campus</a>
         <a href="#gallery">Gallery</a>
       </nav>
       <div class="row" id="nav-actions">
-        <a class="btn" href="/register.html">Register</a>
+        <a class="btn" href="/user/submit-incident.html">Anonymous Report</a>
         <a class="btn btn-primary" href="/login.html">Sign in</a>
       </div>
     </div>
@@ -254,7 +255,7 @@
           </p>
           <div class="hero-btns" id="hero-actions">
             <a class="btn btn-primary" href="/login.html"><span data-icon="shield"></span>Sign in to Report</a>
-            <a class="btn" href="/register.html"><span data-icon="user"></span>Create account</a>
+            <a class="btn" href="/user/submit-incident.html"><span data-icon="plus"></span>Anonymous Report</a>
           </div>
           <div class="hero-metrics">
             <div class="hero-metric"><strong>BiT Only</strong><span>Poly Campus Exclusive</span></div>
@@ -301,6 +302,38 @@
             <p class="small muted">Live status, priority, category charts, officer workload monitoring, and CSV export.</p>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- ══ ANNOUNCEMENTS ══ -->
+    <section class="home-section home-section-alt" id="announcements">
+      <div class="home-wrap">
+        <div class="home-sec-head row between wrap">
+          <div>
+            <h2>Campus Safety Announcements</h2>
+            <p class="muted">Official notices, advisories, and urgent alerts from campus safety administration.</p>
+          </div>
+        </div>
+        <div id="public-announcements" class="grid grid-3 stagger">
+          <div class="card muted small">Loading campus safety announcements...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══ EMERGENCY CONTACTS ══ -->
+    <section class="home-section" id="emergency-contacts">
+      <div class="home-wrap">
+        <div class="home-sec-head row between wrap">
+          <div>
+            <h2>Emergency Contacts</h2>
+            <p class="muted">Direct telephone lines for immediate campus security, medical, and facility assistance. No login required.</p>
+          </div>
+          <a class="btn btn-primary" href="/user/submit-incident.html"><span data-icon="plus"></span>Submit Anonymous Report</a>
+        </div>
+        <div id="public-contacts" class="grid grid-3 stagger">
+          <div class="card muted small">Loading emergency contacts...</div>
+        </div>
+        <p class="small faint mt-2">Directory numbers above reflect the configured campus database entries (sample/placeholder numbers until updated by an administrator).</p>
       </div>
     </section>
 
@@ -508,7 +541,7 @@
 
       <div class="row small">
         <a href="/login.html">Sign in</a>
-        <a href="/register.html">Register</a>
+        <a href="/user/submit-incident.html">Anonymous Report</a>
         <a href="#gallery">Campus Gallery</a>
       </div>
     </div>

@@ -6,6 +6,7 @@ import com.bahrdar_university.incident_reporting_system.business.enums.IncidentS
 import com.bahrdar_university.incident_reporting_system.business.enums.Role;
 import com.bahrdar_university.incident_reporting_system.business.enums.UpdateType;
 import com.bahrdar_university.incident_reporting_system.business.exception.ApiException;
+import com.bahrdar_university.incident_reporting_system.business.validation.PhoneValidator;
 import com.bahrdar_university.incident_reporting_system.business.repository.*;
 import com.bahrdar_university.incident_reporting_system.business.service.interfaces.IAuditLogService;
 import com.bahrdar_university.incident_reporting_system.business.service.interfaces.IIncidentCollaborationService;
@@ -223,11 +224,19 @@ public class IncidentCollaborationService implements IIncidentCollaborationServi
         }
         if (req.newPriority() == com.bahrdar_university.incident_reporting_system.business.enums.Priority.HIGH
                 || req.newPriority() == com.bahrdar_university.incident_reporting_system.business.enums.Priority.CRITICAL) {
+            if (incident.getAssignedOfficer() != null && !incident.getAssignedOfficer().getId().equals(actor.getId())) {
+                notifications.notifyUser(incident.getAssignedOfficer(), incident, alertMsg);
+            }
+            if (incident.getReporter() != null && !incident.getReporter().getId().equals(actor.getId())) {
+                notifications.notifyUser(incident.getReporter(), incident,
+                        "[URGENT] Your report " + incident.getReference() + " at " + incident.getLocation()
+                                + " was marked as " + req.newPriority().getLabel() + " priority for immediate attention.");
+            }
             if (targetAdmin != null) {
                 notifications.notifyUserSms(targetAdmin, incident,
                         "Escalated to " + req.newPriority().getLabel() + ": " + saved.getReason());
             }
-            notifications.notifyUrgentIncidentSms(incident, actor.getId(), false,
+            notifications.notifyUrgentIncidentSms(incident, actor.getId(), true,
                     incident.getReference() + " escalated to " + req.newPriority().getLabel()
                             + " at " + incident.getLocation() + ". Reason: " + saved.getReason());
         }
@@ -353,7 +362,8 @@ public class IncidentCollaborationService implements IIncidentCollaborationServi
 
     private void notifyCommentParticipants(Incident incident, User actor, boolean internalOnly) {
         String msg = "New comment on " + incident.getReference() + ".";
-        if (!internalOnly && !incident.getReporter().getId().equals(actor.getId())) {
+        if (!internalOnly && !incident.isAnonymous() && incident.getReporter() != null
+                && !incident.getReporter().getId().equals(actor.getId())) {
             notifications.notifyUser(incident.getReporter(), incident, msg);
         }
         if (incident.getAssignedOfficer() != null && !incident.getAssignedOfficer().getId().equals(actor.getId())) {
@@ -382,8 +392,10 @@ public class IncidentCollaborationService implements IIncidentCollaborationServi
     }
 
     private static void applyWitnessFields(IncidentWitness w, WitnessRequest req, boolean staff) {
+        String phone = clean(req.phone());
+        PhoneValidator.validateOrThrow(phone);
         w.setFullName(req.fullName().trim());
-        w.setPhone(clean(req.phone()));
+        w.setPhone(phone);
         w.setEmail(clean(req.email()));
         w.setAffiliation(clean(req.affiliation()));
         w.setStatement(clean(req.statement()));

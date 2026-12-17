@@ -115,6 +115,64 @@ export function showFieldErrors(form, errors) {
   return any;
 }
 
+// ---------- phone validation (max 12 digits) ----------
+export function sanitizePhoneValue(raw) {
+  const s = String(raw ?? '').replace(/[^0-9+()\-\s]/g, '');
+  let out = '';
+  let digits = 0;
+  let truncated = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '+' && out.length > 0) continue;
+    if (ch >= '0' && ch <= '9') {
+      if (digits >= 12) { truncated = true; continue; }
+      digits++;
+    }
+    out += ch;
+  }
+  return { value: out, digits, truncated };
+}
+
+export function validatePhone(raw, { required = false } = {}) {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return required ? 'Phone number is required.' : null;
+  if (!/^[0-9+()\-\s]+$/.test(trimmed)) {
+    return 'Phone may contain digits, spaces, +, -, and () only.';
+  }
+  if (trimmed.indexOf('+') > 0 || (trimmed.indexOf('+') === 0 && trimmed.indexOf('+', 1) !== -1)) {
+    return 'Plus sign (+) may only appear at the beginning of a phone number.';
+  }
+  const digits = trimmed.replace(/\D/g, '').length;
+  if (digits > 12) return 'Phone number must not exceed 12 digits.';
+  if (digits < 7) return 'Phone number must contain at least 7 digits.';
+  return null;
+}
+
+export function enforcePhoneInput(input, { required = false, onFeedback } = {}) {
+  if (!input || input.dataset.phoneBound) return;
+  input.dataset.phoneBound = '1';
+  input.setAttribute('inputmode', 'tel');
+  const setErr = (msg) => {
+    if (onFeedback) { onFeedback(msg); return; }
+    const field = input.closest('.field');
+    if (field) {
+      field.classList.toggle('invalid', Boolean(msg));
+      const err = field.querySelector('.field-error');
+      if (err) err.textContent = msg || '';
+    }
+  };
+  input.addEventListener('input', () => {
+    const { value, truncated } = sanitizePhoneValue(input.value);
+    if (input.value !== value) input.value = value;
+    if (truncated) {
+      setErr('Phone number must not exceed 12 digits.');
+    } else {
+      const msg = validatePhone(input.value, { required });
+      setErr(input.value.trim() ? msg : null);
+    }
+  });
+}
+
 // ---------- modal ----------
 export function initPasswordToggles(root = document) {
   root.querySelectorAll('.pw-wrap').forEach((wrap) => {
@@ -184,7 +242,7 @@ export function incidentRows(items, { detailBase, showReporter = false, showOffi
     <tr>
       <td data-label="Reference"><a class="row-link mono" href="${detailBase}?id=${i.id}">${esc(i.reference)}</a></td>
       <td data-label="Category"><div>${esc(i.categoryName)}<span class="sub">${esc(i.location)}</span></div></td>
-      ${showReporter ? `<td data-label="Reporter">${esc(i.reporterName)}</td>` : ''}
+      ${showReporter ? `<td data-label="Reporter">${i.anonymous || i.reporterName === 'Anonymous' ? '<span class="badge">Anonymous</span>' : esc(i.reporterName)}</td>` : ''}
       ${showOfficer ? `<td data-label="Officer">${i.assignedOfficerName ? esc(i.assignedOfficerName) : '<span class="faint">Unassigned</span>'}</td>` : ''}
       ${showPriority ? `<td data-label="Priority">${priorityBadge(i.priority)}</td>` : ''}
       <td data-label="Status">${statusBadge(i.status)}</td>

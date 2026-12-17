@@ -2,8 +2,14 @@ spring:
   application:
     name: incident_reporting_system
 
+  devtools:
+    restart:
+      enabled: ${DEVTOOLS_RESTART_ENABLED:false}
+
   config:
-    import: optional:file:.env[.properties]
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:./final_incident_reporting_system/.env[.properties]
 
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/incident_reporting_db}

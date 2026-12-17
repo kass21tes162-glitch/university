@@ -3,6 +3,7 @@ package com.bahrdar_university.incident_reporting_system.business.dto;
 import com.bahrdar_university.incident_reporting_system.business.entity.*;
 import com.bahrdar_university.incident_reporting_system.business.enums.EvidenceType;
 import com.bahrdar_university.incident_reporting_system.business.enums.Priority;
+import com.bahrdar_university.incident_reporting_system.business.validation.ValidPhone;
 import jakarta.validation.constraints.*;
 
 import java.time.LocalDateTime;
@@ -133,7 +134,7 @@ public final class IncidentCollaborationDtos {
     // --- Incident Witnesses ---
     public record WitnessRequest(
             @NotBlank(message = "Witness full name is required") @Size(min = 2, max = 120) String fullName,
-            @Size(max = 30) @Pattern(regexp = "^[0-9+()\\- ]*$", message = "Phone may contain digits, spaces, + ( ) - only") String phone,
+            @ValidPhone String phone,
             @Email(message = "Enter a valid email address") @Size(max = 150) String email,
             @Size(max = 80) String affiliation,
             @Size(max = 2000) String statement,

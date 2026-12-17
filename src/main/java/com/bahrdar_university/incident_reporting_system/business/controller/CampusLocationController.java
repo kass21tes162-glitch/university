@@ -22,13 +22,13 @@ public class CampusLocationController {
 
     @GetMapping("/api/campus-locations")
     public List<CampusLocationDto> list(@AuthenticationPrincipal UserPrincipal principal,
-                                        @RequestParam(defaultValue = "false") boolean includeInactive) {
+                                        @RequestParam(name = "includeInactive", defaultValue = "false") boolean includeInactive) {
         boolean admin = principal != null && principal.getRole().name().equals("ADMIN");
         return service.list(includeInactive && admin);
     }
 
     @GetMapping("/api/campus-locations/nearest")
-    public NearestLocationDto nearest(@RequestParam double latitude, @RequestParam double longitude) {
+    public NearestLocationDto nearest(@RequestParam("latitude") double latitude, @RequestParam("longitude") double longitude) {
         return service.findNearest(latitude, longitude);
     }
 
@@ -48,14 +48,14 @@ public class CampusLocationController {
     @PutMapping("/api/admin/campus-locations/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public CampusLocationDto update(@AuthenticationPrincipal UserPrincipal principal,
-                                    @PathVariable UUID id,
+                                    @PathVariable("id") UUID id,
                                     @Valid @RequestBody CampusLocationRequest request) {
         return service.update(principal, id, request);
     }
 
     @DeleteMapping("/api/admin/campus-locations/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Void> delete(@AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID id) {
+    public ResponseEntity<Void> delete(@AuthenticationPrincipal UserPrincipal principal, @PathVariable("id") UUID id) {
         service.delete(principal, id);
         return ResponseEntity.noContent().build();
     }

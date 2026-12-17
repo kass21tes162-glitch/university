@@ -101,7 +101,19 @@ export async function initPage({ title, roles, active }) {
       </header>
     </div>`;
   content.parentNode.insertBefore(app, content);
-  app.querySelector('.main').appendChild(content);
+  const mainEl = app.querySelector('.main');
+  mainEl.appendChild(content);
+  const footer = document.createElement('footer');
+  footer.className = 'app-footer';
+  footer.innerHTML = `
+    <div class="app-footer-inner small">
+      <div><strong>Bahir Dar Institute of Technology (BiT)</strong> &middot; Campus Safety &amp; Incident Reporting System</div>
+      <div class="row">
+        <a href="/safety.html">Campus Safety</a>
+        <a href="tel:0992741269">Emergency: 0992741269</a>
+      </div>
+    </div>`;
+  mainEl.appendChild(footer);
 
   app.querySelector('#logout-btn').addEventListener('click', () => logout('out=1'));
   const toggle = () => app.classList.toggle('nav-open');

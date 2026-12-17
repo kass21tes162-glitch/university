@@ -26,16 +26,16 @@ public class AdminUserController {
     private final IUserService userService;
 
     @GetMapping("/users")
-    public PageResponse<UserDto> list(@RequestParam(required = false) String q,
-                                      @RequestParam(required = false) Role role,
-                                      @RequestParam(required = false) AccountStatus status,
-                                      @RequestParam(defaultValue = "0") int page,
-                                      @RequestParam(defaultValue = "10") int size) {
+    public PageResponse<UserDto> list(@RequestParam(name = "q", required = false) String q,
+                                      @RequestParam(name = "role", required = false) Role role,
+                                      @RequestParam(name = "status", required = false) AccountStatus status,
+                                      @RequestParam(name = "page", defaultValue = "0") int page,
+                                      @RequestParam(name = "size", defaultValue = "10") int size) {
         return userService.search(q, role, status, page, size);
     }
 
     @GetMapping("/users/{id}")
-    public UserDto get(@PathVariable UUID id) {
+    public UserDto get(@PathVariable("id") UUID id) {
         return userService.get(id);
     }
 
@@ -46,20 +46,20 @@ public class AdminUserController {
 
     @PutMapping("/users/{id}")
     public UserDto update(@AuthenticationPrincipal UserPrincipal principal,
-                          @PathVariable UUID id,
+                          @PathVariable("id") UUID id,
                           @Valid @RequestBody UpdateUserRequest request) {
         return userService.adminUpdate(principal, id, request);
     }
 
     @PatchMapping("/users/{id}/status")
     public UserDto setStatus(@AuthenticationPrincipal UserPrincipal principal,
-                             @PathVariable UUID id,
+                             @PathVariable("id") UUID id,
                              @Valid @RequestBody StatusRequest request) {
         return userService.setStatus(principal, id, request.status());
     }
 
     @PutMapping("/users/{id}/password")
-    public ResponseEntity<Void> resetPassword(@PathVariable UUID id,
+    public ResponseEntity<Void> resetPassword(@PathVariable("id") UUID id,
                                               @Valid @RequestBody ResetPasswordRequest request) {
         userService.resetPassword(id, request.newPassword());
         return ResponseEntity.noContent().build();
@@ -67,7 +67,7 @@ public class AdminUserController {
 
     @PostMapping("/users/{id}/password-reset-email")
     public AdminSendPasswordResetResponse sendPasswordResetEmail(@AuthenticationPrincipal UserPrincipal principal,
-                                                                 @PathVariable UUID id) {
+                                                                 @PathVariable("id") UUID id) {
         return userService.adminSendPasswordResetEmail(principal, id);
     }
 

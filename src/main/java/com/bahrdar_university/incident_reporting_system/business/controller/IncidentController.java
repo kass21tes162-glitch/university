@@ -31,24 +31,31 @@ public class IncidentController {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(principal, request, images));
     }
 
+    @PostMapping(value = "/api/incidents/anonymous", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<AnonymousReportResponse> createAnonymous(
+            @Valid @ModelAttribute CreateRequest request,
+            @RequestParam(value = "images", required = false) List<MultipartFile> images) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.createAnonymous(request, images));
+    }
+
     @GetMapping("/api/incidents")
     public PageResponse<Summary> list(@AuthenticationPrincipal UserPrincipal principal,
                                       Filter filter,
-                                      @RequestParam(defaultValue = "0") int page,
-                                      @RequestParam(defaultValue = "10") int size) {
+                                      @RequestParam(name = "page", defaultValue = "0") int page,
+                                      @RequestParam(name = "size", defaultValue = "10") int size) {
         return service.search(principal, filter, page, size);
     }
 
     @GetMapping("/api/incidents/{id}")
-    public Detail get(@AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID id) {
+    public Detail get(@AuthenticationPrincipal UserPrincipal principal, @PathVariable("id") UUID id) {
         return service.get(principal, id);
     }
 
     @GetMapping("/api/incidents/{id}/images/{imageId}")
     public ResponseEntity<org.springframework.core.io.Resource> image(
             @AuthenticationPrincipal UserPrincipal principal,
-            @PathVariable UUID id,
-            @PathVariable UUID imageId) {
+            @PathVariable("id") UUID id,
+            @PathVariable("imageId") UUID imageId) {
         ImageContent content = service.loadImage(principal, id, imageId);
         ContentDisposition disposition = ContentDisposition.inline()
                 .filename(content.fileName(), StandardCharsets.UTF_8)
@@ -63,15 +70,23 @@ public class IncidentController {
 
     @PostMapping("/api/incidents/{id}/status")
     public Detail changeStatus(@AuthenticationPrincipal UserPrincipal principal,
-                               @PathVariable UUID id,
+                               @PathVariable("id") UUID id,
                                @Valid @RequestBody StatusChangeRequest request) {
         return service.changeStatus(principal, id, request);
+    }
+
+    @PostMapping("/api/incidents/{id}/reopen")
+    @PreAuthorize("hasRole('ADMIN')")
+    public Detail reopen(@AuthenticationPrincipal UserPrincipal principal,
+                         @PathVariable("id") UUID id,
+                         @Valid @RequestBody ReopenRequest request) {
+        return service.reopen(principal, id, request);
     }
 
     @PostMapping("/api/incidents/{id}/assign")
     @PreAuthorize("hasRole('ADMIN')")
     public Detail assign(@AuthenticationPrincipal UserPrincipal principal,
-                         @PathVariable UUID id,
+                         @PathVariable("id") UUID id,
                          @Valid @RequestBody AssignRequest request) {
         return service.assign(principal, id, request);
     }
@@ -79,7 +94,7 @@ public class IncidentController {
     @PutMapping("/api/incidents/{id}/priority")
     @PreAuthorize("hasRole('ADMIN')")
     public Detail priority(@AuthenticationPrincipal UserPrincipal principal,
-                           @PathVariable UUID id,
+                           @PathVariable("id") UUID id,
                            @Valid @RequestBody PriorityRequest request) {
         return service.setPriority(principal, id, request.priority());
     }
@@ -87,7 +102,7 @@ public class IncidentController {
     @PutMapping("/api/incidents/{id}/category")
     @PreAuthorize("hasRole('ADMIN')")
     public Detail category(@AuthenticationPrincipal UserPrincipal principal,
-                           @PathVariable UUID id,
+                           @PathVariable("id") UUID id,
                            @Valid @RequestBody CategoryChangeRequest request) {
         return service.setCategory(principal, id, request.categoryId());
     }
@@ -95,7 +110,7 @@ public class IncidentController {
     @PostMapping("/api/incidents/{id}/updates")
     @PreAuthorize("hasAnyRole('OFFICER','ADMIN')")
     public Detail addNote(@AuthenticationPrincipal UserPrincipal principal,
-                          @PathVariable UUID id,
+                          @PathVariable("id") UUID id,
                           @Valid @RequestBody NoteRequest request) {
         return service.addNote(principal, id, request);
     }
@@ -114,7 +129,7 @@ public class IncidentController {
 
     @DeleteMapping("/api/admin/incidents/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Void> delete(@AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID id) {
+    public ResponseEntity<Void> delete(@AuthenticationPrincipal UserPrincipal principal, @PathVariable("id") UUID id) {
         service.delete(principal, id);
         return ResponseEntity.noContent().build();
     }
